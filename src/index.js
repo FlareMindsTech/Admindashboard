@@ -11,7 +11,7 @@ import theme from "theme/theme.js";
 
 ReactDOM.render(
   <ChakraProvider theme={theme} resetCss={false} position="relative">
-    <HashRouter>
+    <HashRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <Routes>
         {/* Auth routes */}
         <Route path="/auth/*" element={<AuthLayout />} />

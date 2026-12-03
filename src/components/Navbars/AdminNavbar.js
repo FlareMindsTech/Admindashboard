@@ -1,117 +1,105 @@
-// Chakra Imports
 import {
   Box,
   Flex,
-  useColorModeValue,
+  Heading,
   IconButton,
-  HStack,
+  Input,
+  Text,
 } from "@chakra-ui/react";
-import { HamburgerIcon } from "@chakra-ui/icons";
-import React, { useEffect, useState } from "react";
-import { Link as RouterLink } from "react-router-dom";
+import { HamburgerIcon, SearchIcon } from "@chakra-ui/icons";
+import React from "react";
+import { GLASS_SURFACE_PROPS } from "components/Layout/GlassBackdrop";
 import AdminNavbarLinks from "./AdminNavbarLinks";
 
 export default function AdminNavbar(props) {
-  const [scrolled, setScrolled] = useState(false);
-  const { fixed, secondary, onOpen } = props;
-
-  useEffect(() => {
-    const changeNavbar = () => setScrolled(window.scrollY > 1);
-    window.addEventListener("scroll", changeNavbar);
-    return () => window.removeEventListener("scroll", changeNavbar);
-  }, []);
-
-  // Colors
-  let mainText = useColorModeValue("gray.700", "gray.200");
-  let navbarBg = " #0EA5E9"; 
-  let navbarShadow = "none";
-  let navbarBorder = "transparent";
-
-  if (fixed) {
-    if (scrolled) {
-      navbarBg = useColorModeValue("white", "gray.800");
-      navbarShadow = useColorModeValue(
-        "0px 7px 23px rgba(0, 0, 0, 0.1)",
-        "none"
-      );
-      navbarBorder = useColorModeValue("#E2E8F0", "rgba(255,255,255,0.1)");
-    } else {
-      navbarBg = useColorModeValue(" #0EA5E9", "gray.800");
-      navbarShadow = "0px 4px 20px rgba(0, 0, 0, 0.05)";
-    }
-  }
-
-  if (secondary) {
-    mainText = "white";
-    navbarBg = "transparent";
-  }
+  const { brandText, secondary, fixed, onOpen } = props;
+  const pageTitle =
+    brandText && brandText !== "Default Brand Text" ? brandText : "Dashboard";
 
   return (
-    <>
-      {/* Background layer – FIXED RESPONSIVE HEIGHT */}
-      <Box
-        position="fixed"
-        top="0"
-        left="0"
-        right="0"
-        height={{ base: "0px", md: "100px", lg: "110px", xl: "120px" }}
-        bg=" #0EA5E9"
-        zIndex="-1"
-      />
-
-      {/* MAIN NAVBAR */}
-      <Flex
-        as="nav"
-        position="fixed"
-        top="0"
-        w="100%"
-        align="center"
-        justify="space-between"
-        px={{ base: 4, md: 6, lg: 10 }}
-        minH={{ base: "70px", md: "80px", lg: "85px" }}
-        bg={navbarBg}
-        borderColor={navbarBorder}
-        borderWidth={fixed ? "1.5px" : "0px"}
-        boxShadow={navbarShadow}
-        transition="all 0.25s ease"
-        zIndex="1000"
-      >
-        {/* MOBILE: HAMBURGER */}
+    <Flex
+      as="header"
+      position="sticky"
+      top={{ base: "12px", lg: "16px" }}
+      zIndex={20}
+      mt={{ base: "12px", lg: "16px" }}
+      mx={{ base: "12px", lg: "24px" }}
+      h="64px"
+      px="20px"
+      align="center"
+      justify="space-between"
+      gap="12px"
+      {...GLASS_SURFACE_PROPS}
+    >
+      {/* Left: Hamburger (<1024px) + Breadcrumb & Title */}
+      <Flex align="center" gap="10px" minW={0}>
         <IconButton
-          aria-label="Open Menu"
-          icon={<HamburgerIcon />}
+          aria-label="Open menu"
+          icon={<HamburgerIcon boxSize="18px" />}
           display={{ base: "flex", lg: "none" }}
-          color="white"
-          bg="transparent"
-          _hover={{ bg: "rgba(255,255,255,0.2)" }}
+          bg="#f5f0ff"
+          color="#7c3aed"
+          borderRadius="12px"
+          w="38px"
+          h="38px"
+          minW="38px"
+          _hover={{ bg: "#ede9fe" }}
+          _active={{ bg: "#ddd6fe" }}
           onClick={onOpen}
         />
-
-        {/* MOBILE: EMPTY CENTER HOLDER */}
-        <Box
-          flex="1"
-          textAlign="center"
-          display={{ base: "block", lg: "none" }}
-        />
-
-        {/* DESKTOP SPACER */}
-        <Box flex="1" display={{ base: "none", lg: "block" }} />
-
-        {/* RIGHT-SIDE LINKS */}
-        <HStack spacing={{ base: 3, md: 4, lg: 6 }} flexShrink={0}>
-          <AdminNavbarLinks
-            size={{ base: "lg", md: "xl", lg: "xl" }}
-            logoText={props.logoText}
-            secondary={secondary}
-            fixed={fixed}
-            scrolled={scrolled}
-            iconSpacing={{ base: 3, md: 4, lg: 6 }}
-          />
-        </HStack>
+        <Box minW={0}>
+          <Text
+            display={{ base: "none", md: "block" }}
+            fontSize="12px"
+            color="#a29fc4"
+            lineHeight="1.2"
+          >
+            Admin / {pageTitle}
+          </Text>
+          <Heading
+            as="h1"
+            fontSize={{ base: "18px", md: "20px" }}
+            fontWeight="700"
+            color="#1e1b3a"
+            letterSpacing="-0.01em"
+            lineHeight="1.2"
+            noOfLines={1}
+          >
+            {pageTitle}
+          </Heading>
+        </Box>
       </Flex>
 
-      {/* RESPONSIVE SPACER (prevents content hiding under navbar) */}
-      <Box height={{ base: "70px", md: "100px", lg: "110px", xl: "125px" }} />
-    </>
+      {/* Center: Decorative Search Field */}
+      <Flex
+        display={{ base: "none", lg: "flex" }}
+        flex="1"
+        maxW="340px"
+        align="center"
+        gap="8px"
+        h="40px"
+        px="14px"
+        borderRadius="14px"
+        bg="rgba(245, 240, 255, 0.8)"
+        border="1px solid rgba(124, 58, 237, 0.12)"
+        color="#6b6890"
+      >
+        <SearchIcon boxSize="14px" color="#6b6890" />
+        <Input
+          variant="unstyled"
+          placeholder="Search..."
+          fontSize="14px"
+          color="#1e1b3a"
+          _placeholder={{ color: "#a29fc4" }}
+        />
+      </Flex>
+
+      {/* Right: Notification Bell + User Profile */}
+      <AdminNavbarLinks
+        logoText={props.logoText}
+        secondary={secondary}
+        fixed={fixed}
+      />
+    </Flex>
   );
 }

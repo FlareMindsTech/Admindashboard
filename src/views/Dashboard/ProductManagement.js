@@ -1,6 +1,34 @@
-//ProductManagement
+/
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/ProductManagement
 // Chakra imports
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   getAllCategories,
@@ -18,7 +46,10 @@ import {
   getAllOffers,
   updateOffer,
   deleteOffer,
+  getAllColors,
+  SYSTEM_MAIN_COLORS,
 } from "../utils/axiosInstance";
+import { compressImageForUpload } from "../utils/imageCompression";
 
 import {
   Flex,
@@ -36,7 +67,6 @@ import {
   Badge,
   Heading,
   Text,
-  useToast,
   Icon,
   Button,
   IconButton,
@@ -62,6 +92,11 @@ import {
   SimpleGrid,
   VStack,
   HStack,
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+  PopoverBody,
+  useDisclosure,
 } from "@chakra-ui/react";
 
 // Import ApexCharts
@@ -71,6 +106,7 @@ import ReactApexChart from 'react-apexcharts';
 import Card from "components/Card/Card.js";
 import CardBody from "components/Card/CardBody.js";
 import CardHeader from "components/Card/CardHeader.js";
+import useAppToast from "components/Toast/AppToast";
 
 import {
   FaUsers,
@@ -83,24 +119,233 @@ import {
   FaCheckCircle,
   FaChevronLeft,
   FaChevronRight,
+  FaChevronDown,
+  FaCheck,
   FaExclamationTriangle,
   FaChartLine,
   FaPlus,
   FaTimes,
   FaPercentage,
-  FaCheck,
 } from "react-icons/fa";
 import { IoCheckmarkDoneCircleSharp } from "react-icons/io5";
 import { MdCategory, MdInventory, MdWarning } from "react-icons/md";
 
+function MainColorSelect({
+  mainColors,
+  selectedMainColor,
+  selectedValue,
+  onSelect,
+  accentColor,
+}) {
+  const { isOpen, onToggle, onClose } = useDisclosure();
+  const [colorSearch, setColorSearch] = useState("");
+  const searchInputRef = useRef(null);
+
+  const filteredColors = mainColors.filter((mc) =>
+    (mc.name || "").toLowerCase().includes(colorSearch.trim().toLowerCase())
+  );
+
+  const handleClose = () => {
+    setColorSearch("");
+    onClose();
+  };
+
+  return (
+    <Popover
+      isOpen={isOpen}
+      onClose={handleClose}
+      matchWidth
+      placement="bottom-start"
+      initialFocusRef={searchInputRef}
+    >
+      <PopoverTrigger>
+        <Button
+          size="sm"
+          w="100%"
+          variant="outline"
+          bg="rgba(255, 255, 255, 0.85)"
+          borderColor={isOpen ? accentColor : `${accentColor}50`}
+          boxShadow={isOpen ? "0 0 0 3px rgba(124, 58, 237, 0.2)" : "none"}
+          _hover={{ borderColor: accentColor, bg: "white" }}
+          _active={{ bg: "white" }}
+          fontWeight="normal"
+          textAlign="left"
+          px={3}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggle();
+          }}
+          rightIcon={<Icon as={FaChevronDown} fontSize="11px" color="gray.500" />}
+        >
+          <Flex align="center" gap={2} overflow="hidden" w="100%">
+            {selectedMainColor ? (
+              <>
+                <Box
+                  as="span"
+                  w="14px"
+                  h="14px"
+                  borderRadius="full"
+                  flexShrink={0}
+                  bg={selectedMainColor.isMulticolor ? undefined : (selectedMainColor.hex || "#822735")}
+                  style={
+                    selectedMainColor.isMulticolor
+                      ? { background: "conic-gradient(#d91b38, #f59e0b, #16a34a, #2563eb, #9333ea, #d91b38)" }
+                      : undefined
+                  }
+                  border={
+                    selectedMainColor.isLight
+                      ? `1px solid ${selectedMainColor.border || "#CBD5E0"}`
+                      : "1px solid rgba(0, 0, 0, 0.14)"
+                  }
+                />
+                <Text fontSize="sm" color="#1e1b3a" isTruncated>
+                  {selectedMainColor.name}
+                </Text>
+              </>
+            ) : (
+              <Text fontSize="sm" color="#a29fc4" isTruncated>
+                Select Main Color
+              </Text>
+            )}
+          </Flex>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        zIndex={2000}
+        minW="210px"
+        w="100%"
+        borderRadius="16px"
+        bg="rgba(255, 255, 255, 0.96)"
+        backdropFilter="blur(18px) saturate(160%)"
+        border="1px solid rgba(124, 58, 237, 0.16)"
+        boxShadow="0 16px 36px rgba(124, 58, 237, 0.16)"
+        overflow="hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <PopoverBody p={0}>
+          <Box p={2} borderBottom="1px solid rgba(124, 58, 237, 0.10)">
+            <InputGroup size="xs">
+              <InputLeftElement pointerEvents="none" h="32px">
+                <Icon as={FaSearch} color="#a29fc4" boxSize={3} />
+              </InputLeftElement>
+              <Input
+                ref={searchInputRef}
+                placeholder="Search color..."
+                value={colorSearch}
+                onChange={(e) => setColorSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.stopPropagation();
+                    handleClose();
+                  }
+                }}
+                h="32px"
+                pl="28px"
+                pr={colorSearch ? "28px" : "10px"}
+                borderRadius="10px"
+                fontSize="xs"
+                bg="rgba(245, 240, 255, 0.55)"
+              />
+              {colorSearch && (
+                <InputRightElement h="32px">
+                  <IconButton
+                    aria-label="Clear color search"
+                    icon={<FaTimes />}
+                    size="xs"
+                    variant="ghost"
+                    h="22px"
+                    minW="22px"
+                    color="#6b6890"
+                    onClick={() => setColorSearch("")}
+                  />
+                </InputRightElement>
+              )}
+            </InputGroup>
+          </Box>
+
+          <Box maxH="230px" overflowY="auto" py={1}>
+            {filteredColors.length > 0 ? (
+              filteredColors.map((mc) => {
+                const optionValue = String(mc._id || mc.slug || mc.name);
+                const isOptionSelected = String(selectedValue) === optionValue;
+                return (
+                  <Flex
+                    key={optionValue}
+                    as="button"
+                    type="button"
+                    w="100%"
+                    align="center"
+                    justify="space-between"
+                    gap={2}
+                    py={2}
+                    px={3}
+                    textAlign="left"
+                    bg={isOptionSelected ? "#f5f0ff" : "transparent"}
+                    _hover={{ bg: "#f5f0ff" }}
+                    transition="background 0.15s ease"
+                    onClick={() => {
+                      onSelect(optionValue);
+                      handleClose();
+                    }}
+                  >
+                    <Flex align="center" gap={2.5} minW={0}>
+                      <Box
+                        as="span"
+                        w="14px"
+                        h="14px"
+                        borderRadius="full"
+                        flexShrink={0}
+                        bg={mc.isMulticolor ? undefined : (mc.hex || "#822735")}
+                        style={
+                          mc.isMulticolor
+                            ? { background: "conic-gradient(#d91b38, #f59e0b, #16a34a, #2563eb, #9333ea, #d91b38)" }
+                            : undefined
+                        }
+                        border={
+                          mc.isLight
+                            ? `1px solid ${mc.border || "#CBD5E0"}`
+                            : "1px solid rgba(0, 0, 0, 0.14)"
+                        }
+                      />
+                      <Text
+                        fontSize="sm"
+                        color="#1e1b3a"
+                        fontWeight={isOptionSelected ? "600" : "400"}
+                        isTruncated
+                      >
+                        {mc.name}
+                      </Text>
+                    </Flex>
+                    {isOptionSelected && (
+                      <Icon as={FaCheck} fontSize="11px" color={accentColor} flexShrink={0} />
+                    )}
+                  </Flex>
+                );
+              })
+            ) : (
+              <Text fontSize="xs" color="#6b6890" textAlign="center" py={4} px={3}>
+                No colors match &ldquo;{colorSearch}&rdquo;
+              </Text>
+            )}
+          </Box>
+        </PopoverBody>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export default function ProductManagement() {
-  const textColor = useColorModeValue("gray.700", "white");
-  const toast = useToast();
+  const textColor = "#1e1b3a";
+  const chartGridBorderColor = "rgba(124, 58, 237, 0.12)";
+  const chartTooltipTheme = "light";
+  const modalCardBg = "rgba(255, 255, 255, 0.72)";
+  const modalSubCardBg = "#f8f5ff";
+  const toast = useAppToast();
   const navigate = useNavigate();
 
   // Custom color theme
-  const customColor = "#0EA5E9"; // ElectroMart Blue
-  const customHoverColor = "#0284C7"; // Darker Blue for hover
+  const customColor = "#7c3aed";
+  const customHoverColor = "#5b21b6";
 
   const [currentUser, setCurrentUser] = useState(null);
   const [categories, setCategories] = useState([]);
@@ -137,9 +382,17 @@ export default function ProductManagement() {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(5);
 
-  // Category doesn't have status field
-  const initialCategory = { name: "", description: "" };
- const initialProduct = {
+  // Category state (supports optional image upload)
+  const initialCategory = {
+    name: "",
+    description: "",
+    image: "",
+    imageFile: null,
+    imagePreview: "",
+    removeImage: false,
+  };
+  const statusOptions = ["Available", "Out of Stock", "Discontinued"];
+  const initialProduct = {
   name: "",
   price: "",
   stock: "",
@@ -147,6 +400,7 @@ export default function ProductManagement() {
   ram: "8",
   storage: "128",
   description: "",
+  status: "Available",
   images: [],
 };
 
@@ -171,12 +425,9 @@ export default function ProductManagement() {
     product: ""
   });
 
-  // Color & Size management states
-  const [availableColors, setAvailableColors] = useState([
-    'Red', 'Blue', 'Green', 'Black', 'White',
-    'Yellow', 'Pink', 'Gray', 'Maroon', 'Purple'
-  ]);
-  const [customColorInput, setCustomColorInput] = useState("");
+  // System-controlled 30 Main Colors (loaded from backend /api/colors with controlled 30-color fallback) & Size management states
+  const [mainColors, setMainColors] = useState(SYSTEM_MAIN_COLORS);
+  const [usingColorFallback, setUsingColorFallback] = useState(false);
   const [availableSizes, setAvailableSizes] = useState([
     'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', 'FREE'
   ]);
@@ -187,7 +438,8 @@ export default function ProductManagement() {
   // Variants management
   const [variants, setVariants] = useState([
     {
-      color: '',
+      colorName: '',
+      mainColorId: '',
       size: [],
       price: '',
       stock: '',
@@ -225,42 +477,11 @@ export default function ProductManagement() {
   const totalProductPages = Math.ceil(filteredProducts.length / itemsPerPage);
   const totalOfferPages = Math.ceil(filteredOffers.length / itemsPerPage);
 
-  // Function to calculate available stock for a product
+  // Function to calculate available stock for a product (backend atomically maintains variant.stock)
   const calculateAvailableStock = useCallback((product) => {
-    if (!product || !orders.length) {
-      const totalStock = product.variants?.reduce((sum, variant) => sum + (variant.stock || 0), 0) || 0;
-      return totalStock;
-    }
-
-    const totalOrderedQuantity = orders.reduce((total, order) => {
-      const validStatus = order.status &&
-        (order.status.toLowerCase() === 'confirmed' ||
-          order.status.toLowerCase() === 'completed' ||
-          order.status.toLowerCase() === 'delivered' ||
-          order.status.toLowerCase() === 'pending');
-
-      if (!validStatus) return total;
-
-      let orderedQty = 0;
-      const items = order.items || order.orderItems || order.products || order.orderProducts || [];
-
-      items.forEach(item => {
-        const itemProductId = item.productId?._id || item.productId || item.product?._id || item.product;
-        const itemName = item.name || item.productId?.name || item.product?.name;
-
-        if (itemProductId === product._id || itemName === product.name) {
-          orderedQty += item.quantity || item.qty || 0;
-        }
-      });
-
-      return total + orderedQty;
-    }, 0);
-
-    const totalStock = product.variants?.reduce((sum, variant) => sum + (variant.stock || 0), 0) || 0;
-    const availableStock = Math.max(0, totalStock - totalOrderedQuantity);
-
-    return availableStock;
-  }, [orders]);
+    if (!product) return 0;
+    return product.variants?.reduce((sum, variant) => sum + (variant.stock || 0), 0) || 0;
+  }, []);
 
   // Function to get low stock products
   const getLowStockProducts = useCallback(() => {
@@ -325,7 +546,7 @@ export default function ProductManagement() {
         {
           name: 'Total Stock',
           data: totalStockData,
-          color: '#4CAF50'
+          color: '#a855f7'
         }
       ],
       options: {
@@ -383,14 +604,14 @@ export default function ProductManagement() {
           }
         },
         grid: {
-          borderColor: useColorModeValue('#e0e0e0', '#424242')
+          borderColor: chartGridBorderColor
         },
         tooltip: {
-          theme: useColorModeValue('light', 'dark')
+          theme: chartTooltipTheme
         }
       }
     };
-  }, [products, calculateAvailableStock, textColor]);
+  }, [products, calculateAvailableStock, textColor, chartGridBorderColor, chartTooltipTheme]);
 
   // Prepare stock alert chart data
   const prepareStockAlertChartData = useCallback(() => {
@@ -411,12 +632,12 @@ export default function ProductManagement() {
         {
           name: 'Available Stock',
           data: availableStockData,
-          color: '#FF6B6B'
+          color: '#ef4444'
         },
         {
           name: 'Total Stock',
           data: totalStockData,
-          color: '#4CAF50'
+          color: '#7c3aed'
         }
       ],
       options: {
@@ -474,14 +695,14 @@ export default function ProductManagement() {
           }
         },
         grid: {
-          borderColor: useColorModeValue('#e0e0e0', '#424242')
+          borderColor: chartGridBorderColor
         },
         tooltip: {
-          theme: useColorModeValue('light', 'dark')
+          theme: chartTooltipTheme
         }
       }
     };
-  }, [getOutOfStockProducts, getLowStockProducts, calculateAvailableStock, textColor]);
+  }, [getOutOfStockProducts, getLowStockProducts, calculateAvailableStock, textColor, chartGridBorderColor, chartTooltipTheme]);
 
   // Search handler functions
   const handleSearchChange = (e) => {
@@ -514,8 +735,8 @@ export default function ProductManagement() {
 
       if (selectedProduct) {
         for (let i = 0; i < files.length; i++) {
-          const file = files[i];
-          const result = await uploadProductImage(selectedProduct._id, file);
+          const optimizedFile = await compressImageForUpload(files[i]);
+          const result = await uploadProductImage(selectedProduct._id, optimizedFile);
 
           if (result.data && result.data.images) {
             setNewProduct(prev => ({
@@ -532,8 +753,11 @@ export default function ProductManagement() {
           isClosable: true,
         });
       } else {
-        const newImages = Array.from(files).map(file => ({
-          file: file,
+        const optimizedFiles = await Promise.all(
+          Array.from(files).map((f) => compressImageForUpload(f))
+        );
+        const newImages = optimizedFiles.map((file) => ({
+          file,
           preview: URL.createObjectURL(file),
           isNew: true
         }));
@@ -615,9 +839,10 @@ export default function ProductManagement() {
     }
     updatedVariants[index].size = newSizes;
 
-    // Auto-generate SKU
-    if (updatedVariants[index].color && newSizes.length > 0) {
-      const colorCode = updatedVariants[index].color.substring(0, 3).toUpperCase();
+    // Auto-generate SKU only for new unsaved variants
+    const currentShade = (updatedVariants[index].colorName || '').trim();
+    if (!updatedVariants[index]._id && currentShade && newSizes.length > 0) {
+      const colorCode = currentShade.replace(/[^a-zA-Z0-9]/g, '').substring(0, 3).toUpperCase() || 'CLR';
       const sizeCode = newSizes.map(s => s.substring(0, 2).toUpperCase()).join('-');
       updatedVariants[index].sku = `SKU-${colorCode}-${sizeCode}-${Date.now().toString().slice(-6)}`;
     }
@@ -626,15 +851,16 @@ export default function ProductManagement() {
   };
 
   const handleToggleAllSizes = (index) => {
-    const updatedVariants = [...variants];
+    const updatedVariants = variants.map((item, i) => (i === index ? { ...item } : item));
     const currentSizes = getVariantSizes(updatedVariants[index].size);
     const primarySizes = availableSizes.slice(0, 7); // XS to 3XL
     const isAllSelected = primarySizes.every(s => currentSizes.includes(s));
     const newSizes = isAllSelected ? [] : Array.from(new Set([...currentSizes, ...primarySizes]));
     updatedVariants[index].size = newSizes;
 
-    if (updatedVariants[index].color && newSizes.length > 0) {
-      const colorCode = updatedVariants[index].color.substring(0, 3).toUpperCase();
+    const currentShade = (updatedVariants[index].colorName || '').trim();
+    if (!updatedVariants[index]._id && currentShade && newSizes.length > 0) {
+      const colorCode = currentShade.replace(/[^a-zA-Z0-9]/g, '').substring(0, 3).toUpperCase() || 'CLR';
       const sizeCode = newSizes.map(s => s.substring(0, 2).toUpperCase()).join('-');
       updatedVariants[index].sku = `SKU-${colorCode}-${sizeCode}-${Date.now().toString().slice(-6)}`;
     }
@@ -652,211 +878,94 @@ export default function ProductManagement() {
     setShowAddCustomSize(false);
   };
 
-  // Color management functions
-  const getColorHex = (colorName) => {
+  // Color & variant display helpers (read-only system main colors + per-variant shade name)
+  const resolveMainColorObj = (variant, colorList = mainColors) => {
+    if (!variant) return null;
+    if (variant.mainColorId && typeof variant.mainColorId === "object" && variant.mainColorId.name) {
+      return variant.mainColorId;
+    }
+    const rawId = variant.mainColorId?._id || variant.mainColorId;
+    if (!rawId) return null;
+    return (colorList || []).find((c) => String(c._id) === String(rawId)) || null;
+  };
+
+  const resolveLegacyMainColorId = (variant, colorList = mainColors) => {
+    const existingId = variant?.mainColorId?._id || variant?.mainColorId;
+    if (existingId) return String(existingId);
+
+    const legacyRaw = (variant?.colorName || (Array.isArray(variant?.color) ? variant.color[0] : variant?.color) || "")
+      .trim()
+      .toLowerCase();
+    if (!legacyRaw || !Array.isArray(colorList) || colorList.length === 0) return "";
+
+    const synonymSlug =
+      legacyRaw === "gray"
+        ? "grey"
+        : legacyRaw === "navy"
+          ? "navy-blue"
+          : ["multi", "multi color", "multi-color"].includes(legacyRaw)
+            ? "multicolor"
+            : null;
+
+    const match = colorList.find(
+      (c) =>
+        c.name.toLowerCase() === legacyRaw ||
+        c.slug === legacyRaw ||
+        (synonymSlug && c.slug === synonymSlug)
+    );
+    return match ? String(match._id) : "";
+  };
+
+  const getVariantDisplayColor = (variant) => {
+    if (!variant) return "";
+    return variant.colorName || (Array.isArray(variant.color) ? variant.color[0] : variant.color) || "";
+  };
+
+  const getColorHex = (colorNameOrId) => {
+    const byId = mainColors.find((c) => String(c._id) === String(colorNameOrId));
+    if (byId?.hex) return byId.hex;
     const colorHexMap = {
-      red: "#E53E3E",
-      blue: "#3182CE",
-      green: "#38A169",
-      black: "#1A202C",
+      black: "#181416",
       white: "#FFFFFF",
-      yellow: "#D69E2E",
-      pink: "#ED64A6",
-      gray: "#718096",
-      maroon: "#800000",
-      purple: "#805AD5",
-      teal: "#319795",
-      navy: "#000080",
-      orange: "#DD6B20",
-      brown: "#744210",
-      cyan: "#00B5D8",
-      olive: "#808000",
-      coral: "#FF7F50",
-      gold: "#FFD700",
-      silver: "#C0C0C0",
-      beige: "#F5F5DC",
-      lavender: "#E6E6FA",
-      magenta: "#FF00FF",
+      red: "#B91C2C",
+      maroon: "#822735",
+      pink: "#EC6C9F",
+      rose: "#B56576",
+      magenta: "#C2185B",
+      purple: "#6A307D",
+      lavender: "#A78BFA",
+      blue: "#1D4ED8",
+      navyblue: "#172554",
+      skyblue: "#5BA4CF",
+      green: "#15803D",
+      darkgreen: "#0F4C3A",
+      mintgreen: "#6EE7B7",
+      yellow: "#EAB308",
+      mustard: "#CA8A04",
+      orange: "#D9531E",
+      peach: "#F4A28C",
+      brown: "#78350F",
+      beige: "#D6C3A5",
+      cream: "#F5EBD6",
+      gold: "#C5A059",
+      silver: "#9CA3AF",
+      grey: "#6B7280",
+      gray: "#6B7280",
+      teal: "#0D9488",
+      turquoise: "#14B8A6",
+      wine: "#5B1929",
+      coral: "#F26B5B",
+      multicolor: "#C5A059",
     };
-    if (!colorName) return "#CBD5E0";
-    const normalized = colorName.toLowerCase().replace(/[^a-z]/g, "");
+    if (!colorNameOrId) return "#CBD5E0";
+    const normalized = String(colorNameOrId).toLowerCase().replace(/[^a-z]/g, "");
+    if (colorHexMap[normalized]) return colorHexMap[normalized];
     for (const [key, hex] of Object.entries(colorHexMap)) {
       if (normalized.includes(key)) {
         return hex;
       }
     }
-    return colorName.toLowerCase();
-  };
-
-  const handleColorClick = (color) => {
-    // Determine target variant index
-    let targetIndex = activeVariantIndex;
-    if (targetIndex >= variants.length) {
-      targetIndex = variants.length - 1;
-    }
-    if (targetIndex < 0) targetIndex = 0;
-
-    const currentTarget = variants[targetIndex];
-
-    // If the targeted variant currently has this color selected:
-    if (currentTarget && currentTarget.color?.toLowerCase() === color.toLowerCase()) {
-      const currentSizes = getVariantSizes(currentTarget.size);
-      // If unfilled (no size, no stock, and no price), toggle it off
-      if (currentSizes.length === 0 && !currentTarget.stock && (!currentTarget.price || Number(currentTarget.price) === 0)) {
-        if (variants.length > 1) {
-          setVariants(prev => prev.filter((_, i) => i !== targetIndex));
-          setActiveVariantIndex(Math.max(0, targetIndex - 1));
-          toast({
-            title: "Color Deselected",
-            description: `Removed "${color}" variant`,
-            status: "info",
-            duration: 2000,
-            isClosable: true,
-          });
-          return;
-        } else {
-          handleVariantChange(targetIndex, "color", "");
-          toast({
-            title: "Color Cleared",
-            description: `Cleared color for Variant 1`,
-            status: "info",
-            duration: 2000,
-            isClosable: true,
-          });
-          return;
-        }
-      } else {
-        // Variant has size/price/stock - clicking same color adds another variant (e.g. for another size)
-        const newVariant = {
-          color: color,
-          size: [],
-          price: currentTarget.price || "",
-          stock: "",
-          sku: `SKU-${color.substring(0, 3).toUpperCase()}-${Date.now().toString().slice(-6)}`
-        };
-        setVariants(prev => [...prev, newVariant]);
-        setActiveVariantIndex(variants.length);
-        toast({
-          title: "New Variant Added",
-          description: `Added another variant for "${color}" (specify sizes below)`,
-          status: "success",
-          duration: 2000,
-          isClosable: true,
-        });
-        return;
-      }
-    }
-
-    // If any variant has no color set, fill that one
-    const emptyColorIndex = variants.findIndex(v => !v.color);
-    if (emptyColorIndex !== -1) {
-      handleVariantChange(emptyColorIndex, "color", color);
-      setActiveVariantIndex(emptyColorIndex);
-      toast({
-        title: "Color Selected",
-        description: `Applied "${color}" to Variant ${emptyColorIndex + 1}`,
-        status: "success",
-        duration: 2000,
-        isClosable: true,
-      });
-      return;
-    }
-
-    // If current target variant has a color but no size/price/stock, update its color
-    const targetSizes = getVariantSizes(currentTarget?.size);
-    if (currentTarget && targetSizes.length === 0 && !currentTarget.stock && (!currentTarget.price || Number(currentTarget.price) === 0)) {
-      handleVariantChange(targetIndex, "color", color);
-      toast({
-        title: "Color Updated",
-        description: `Updated Variant ${targetIndex + 1} color to "${color}"`,
-        status: "info",
-        duration: 2000,
-        isClosable: true,
-      });
-      return;
-    }
-
-    // Otherwise, create a new variant with this color
-    const lastVar = variants[variants.length - 1];
-    const newVariant = {
-      color: color,
-      size: [],
-      price: lastVar?.price || "",
-      stock: "",
-      sku: `SKU-${color.substring(0, 3).toUpperCase()}-${Date.now().toString().slice(-6)}`
-    };
-    setVariants(prev => [...prev, newVariant]);
-    setActiveVariantIndex(variants.length);
-    toast({
-      title: "Variant Added",
-      description: `Added Variant ${variants.length + 1} with "${color}"`,
-      status: "success",
-      duration: 2000,
-      isClosable: true,
-    });
-  };
-
-  const handleAddCustomColor = () => {
-    const color = customColorInput.trim();
-
-    if (!color) {
-      toast({
-        title: "Empty Color",
-        description: "Please enter a color name",
-        status: "warning",
-        duration: 3000,
-        isClosable: true,
-      });
-      return;
-    }
-
-    if (availableColors.some(c => c.toLowerCase() === color.toLowerCase())) {
-      toast({
-        title: "Color Exists",
-        description: `Color "${color}" already exists in the list`,
-        status: "warning",
-        duration: 3000,
-        isClosable: true,
-      });
-      return;
-    }
-
-    setAvailableColors(prev => [...prev, color]);
-    setCustomColorInput("");
-    handleColorClick(color);
-
-    toast({
-      title: "Color Added",
-      description: `Color "${color}" added and selected`,
-      status: "success",
-      duration: 3000,
-      isClosable: true,
-    });
-  };
-
-  const handleRemoveColor = (colorToRemove) => {
-    // Don't allow removal if it's used in any variant
-    const isColorUsed = variants.some(variant => variant.color?.toLowerCase() === colorToRemove.toLowerCase());
-    if (isColorUsed) {
-      toast({
-        title: "Cannot Remove",
-        description: `Color "${colorToRemove}" is currently used in variants. Please remove or change variants first.`,
-        status: "warning",
-        duration: 3000,
-        isClosable: true,
-      });
-      return;
-    }
-
-    setAvailableColors(prev => prev.filter(color => color !== colorToRemove));
-
-    toast({
-      title: "Color Removed",
-      description: `Color "${colorToRemove}" removed from available colors`,
-      status: "success",
-      duration: 3000,
-      isClosable: true,
-    });
+    return "#CBD5E0";
   };
 
   // Variant management functions
@@ -864,7 +973,8 @@ export default function ProductManagement() {
     setVariants(prev => [
       ...prev,
       {
-        color: '',
+        colorName: '',
+        mainColorId: '',
         size: [],
         price: '',
         stock: '',
@@ -891,13 +1001,14 @@ export default function ProductManagement() {
   };
 
   const handleVariantChange = (index, field, value) => {
-    const updatedVariants = [...variants];
+    const updatedVariants = variants.map((item, i) => (i === index ? { ...item } : item));
     updatedVariants[index][field] = value;
 
-    // Auto-generate SKU if color and size are set
+    // Auto-generate SKU only for unsaved/new variants when colorName and size are set (preserves existing SKU on edit)
     const currentSizes = getVariantSizes(field === 'size' ? value : updatedVariants[index].size);
-    if (updatedVariants[index].color && currentSizes.length > 0) {
-      const colorCode = updatedVariants[index].color.substring(0, 3).toUpperCase();
+    const currentColorLabel = (updatedVariants[index].colorName || '').trim();
+    if (!updatedVariants[index]._id && currentColorLabel && currentSizes.length > 0 && field !== 'sku') {
+      const colorCode = currentColorLabel.replace(/[^a-zA-Z0-9]/g, '').substring(0, 3).toUpperCase() || 'CLR';
       const sizeCode = currentSizes.map(s => s.substring(0, 2).toUpperCase()).join('-');
       updatedVariants[index].sku = `SKU-${colorCode}-${sizeCode}-${Date.now().toString().slice(-6)}`;
     }
@@ -971,16 +1082,24 @@ export default function ProductManagement() {
       setIsLoadingProducts(true);
       setIsLoadingOrders(true);
 
-      const [categoryData, productData, ordersData, offerData] = await Promise.all([
+      const [categoryData, productData, ordersData, offerData, colorData] = await Promise.all([
         getAllCategories(),
         getAllProducts(),
         getAllOrders(),
-        getAllOffers()
+        getAllOffers(),
+        getAllColors().catch(() => ({ data: SYSTEM_MAIN_COLORS, fromFallback: true })),
       ]);
 
       setCategories(categoryData.categories || categoryData.data || []);
       setProducts(productData.products || productData.data || []);
       setOffers(offerData.offers || offerData.data || offerData || []);
+      const hasFallback = Boolean(colorData?.fromFallback) || !(Array.isArray(colorData?.data) && colorData.data.length > 0);
+      setUsingColorFallback(hasFallback);
+      setMainColors(
+        Array.isArray(colorData?.data) && colorData.data.length > 0
+          ? colorData.data
+          : SYSTEM_MAIN_COLORS
+      );
 
       let ordersArray = [];
       if (Array.isArray(ordersData)) {
@@ -1031,16 +1150,23 @@ export default function ProductManagement() {
 
   if (!currentUser) return null;
 
+  const revokePreviewIfBlob = (url) => {
+    if (typeof url === "string" && url.startsWith("blob:")) {
+      URL.revokeObjectURL(url);
+    }
+  };
+
   const handleBack = () => {
+    revokePreviewIfBlob(newCategory.imagePreview);
     setCurrentView("categories");
     setSelectedCategory(null);
     setSelectedProduct(null);
     setNewCategory(initialCategory);
     setNewProduct(initialProduct);
-    setCustomColorInput("");
     setActiveVariantIndex(0);
     setVariants([{
-      color: '',
+      colorName: '',
+      mainColorId: '',
       size: [],
       price: '',
       stock: '',
@@ -1191,13 +1317,89 @@ export default function ProductManagement() {
   };
 
   // Reset form
-  const handleResetCategory = () => setNewCategory(initialCategory);
+  const handleResetCategory = () => {
+    revokePreviewIfBlob(newCategory.imagePreview);
+    setNewCategory(initialCategory);
+  };
+
+  const handleCategoryImageChange = async (e) => {
+    const rawFile = e.target.files?.[0];
+    if (!rawFile) return;
+
+    const allowedTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/avif"];
+    if (!allowedTypes.includes((rawFile.type || "").toLowerCase())) {
+      toast({
+        title: "Invalid File Type",
+        description: "Only JPG, PNG, WebP, or AVIF images are allowed.",
+        status: "error",
+        duration: 3000,
+        isClosable: true,
+      });
+      return;
+    }
+
+    if (rawFile.size > 15 * 1024 * 1024) {
+      toast({
+        title: "File Too Large",
+        description: "Category image must be 15MB or smaller.",
+        status: "error",
+        duration: 3000,
+        isClosable: true,
+      });
+      return;
+    }
+
+    let uploadFile = rawFile;
+    try {
+      uploadFile = await compressImageForUpload(rawFile);
+    } catch {
+      uploadFile = rawFile;
+    }
+
+    revokePreviewIfBlob(newCategory.imagePreview);
+    const previewUrl = URL.createObjectURL(uploadFile);
+    setNewCategory((prev) => ({
+      ...prev,
+      imageFile: uploadFile,
+      imagePreview: previewUrl,
+      removeImage: false,
+    }));
+  };
+
+  const handleRemoveCategoryImage = () => {
+    revokePreviewIfBlob(newCategory.imagePreview);
+    setNewCategory((prev) => ({
+      ...prev,
+      image: "",
+      imageFile: null,
+      imagePreview: "",
+      removeImage: true,
+    }));
+  };
+
+  const buildCategoryPayload = (catState) => {
+    const cleanName = (catState.name || "").trim();
+    const cleanDesc = (catState.description || "").trim();
+    if (catState.imageFile || catState.removeImage) {
+      const fd = new FormData();
+      fd.append("name", cleanName);
+      fd.append("description", cleanDesc);
+      if (catState.imageFile) {
+        fd.append("image", catState.imageFile);
+      }
+      if (catState.removeImage) {
+        fd.append("removeImage", "true");
+      }
+      return fd;
+    }
+    return { name: cleanName, description: cleanDesc };
+  };
   const handleResetProduct = () => {
     setNewProduct(initialProduct);
-    setCustomColorInput("");
     setActiveVariantIndex(0);
     setVariants([{
-      color: '',
+      colorName: '',
+      mainColorId: '',
       size: [],
       price: '',
       stock: '',
@@ -1207,7 +1409,8 @@ export default function ProductManagement() {
 
   // Category Submit
   const handleSubmitCategory = async () => {
-    if (!newCategory.name.trim()) {
+    const cleanName = (newCategory.name || "").trim();
+    if (!cleanName) {
       return toast({
         title: "Validation Error",
         description: "Category name is required.",
@@ -1216,13 +1419,23 @@ export default function ProductManagement() {
         isClosable: true,
       });
     }
+    if (cleanName.length < 3) {
+      return toast({
+        title: "Validation Error",
+        description: "Category name must be at least 3 characters.",
+        status: "error",
+        duration: 3000,
+        isClosable: true,
+      });
+    }
 
     try {
       setIsSubmitting(true);
-      const data = await createCategories(newCategory);
+      const payload = buildCategoryPayload(newCategory);
+      const data = await createCategories(payload);
       toast({
         title: "Category Created",
-        description: `"${data.category?.name || data.data?.name}" added successfully.`,
+        description: `"${data.category?.name || data.data?.name || cleanName}" added successfully.`,
         status: "success",
         duration: 3000,
         isClosable: true,
@@ -1244,7 +1457,8 @@ export default function ProductManagement() {
 
   // Update Category
   const handleUpdateCategory = async () => {
-    if (!newCategory.name.trim()) {
+    const cleanName = (newCategory.name || "").trim();
+    if (!cleanName) {
       return toast({
         title: "Validation Error",
         description: "Category name is required.",
@@ -1253,13 +1467,23 @@ export default function ProductManagement() {
         isClosable: true,
       });
     }
+    if (cleanName.length < 3) {
+      return toast({
+        title: "Validation Error",
+        description: "Category name must be at least 3 characters.",
+        status: "error",
+        duration: 3000,
+        isClosable: true,
+      });
+    }
 
     try {
       setIsSubmitting(true);
-      await updateCategories(selectedCategory._id, newCategory);
+      const payload = buildCategoryPayload(newCategory);
+      await updateCategories(selectedCategory._id, payload);
       toast({
         title: "Category Updated",
-        description: `"${newCategory.name}" updated successfully.`,
+        description: `"${cleanName}" updated successfully.`,
         status: "success",
         duration: 3000,
         isClosable: true,
@@ -1399,13 +1623,15 @@ export default function ProductManagement() {
     // Validate all variants
     const invalidVariants = variants.filter(variant => {
       const sizes = getVariantSizes(variant.size);
-      return !variant.color || sizes.length === 0 || !variant.price || !variant.stock;
+      const hasStock = variant.stock !== '' && variant.stock !== null && variant.stock !== undefined && !isNaN(Number(variant.stock));
+      const hasPrice = variant.price !== '' && variant.price !== null && variant.price !== undefined && !isNaN(Number(variant.price));
+      return !variant.colorName?.trim() || !variant.mainColorId || sizes.length === 0 || !hasPrice || !hasStock;
     });
 
     if (invalidVariants.length > 0) {
       return toast({
         title: "Validation Error",
-        description: "Please fill all fields for each variant (color, at least one size, price, stock).",
+        description: "Please fill all fields for each variant (Color Name, Main Color, at least one size, price, stock).",
         status: "error",
         duration: 3000,
         isClosable: true,
@@ -1415,7 +1641,7 @@ export default function ProductManagement() {
     // Check for duplicate variants
     const variantKeys = variants.map(v => {
       const sizes = getVariantSizes(v.size).slice().sort().join(',');
-      return `${v.color}-${sizes}`.toLowerCase();
+      return `${(v.colorName || '').trim()}-${v.mainColorId}-${sizes}`.toLowerCase();
     });
     const hasDuplicates = new Set(variantKeys).size !== variantKeys.length;
 
@@ -1433,19 +1659,26 @@ export default function ProductManagement() {
       setIsSubmitting(true);
 
       // Prepare product data
+      const isObjectId = (val) => /^[a-fA-F0-9]{24}$/.test(String(val || ""));
       const productData = {
         name: newProduct.name.trim(),
         description: newProduct.description?.trim() || "",
         category: selectedCategory._id,
         status: newProduct.status || "Available", // Product status validation
-        images: newProduct.images?.filter(img => img.url || img.preview).map(img => img.url || img.preview) || [],
-        variants: variants.map(variant => ({
-          color: variant.color,
-          size: getVariantSizes(variant.size),
-          price: Number(variant.price),
-          stock: Number(variant.stock),
-          sku: variant.sku || `SKU-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-        })),
+        images: newProduct.images?.filter(img => img.url && !String(img.url).startsWith('blob:')).map(img => img.url) || [],
+        variants: variants.map(variant => {
+          const cleanShade = variant.colorName.trim();
+          const hasLiveMainColorId = isObjectId(variant.mainColorId);
+          return {
+            ...(variant._id ? { _id: variant._id } : {}),
+            colorName: cleanShade,
+            ...(hasLiveMainColorId ? { mainColorId: variant.mainColorId } : { color: [cleanShade] }),
+            size: getVariantSizes(variant.size),
+            price: Number(variant.price),
+            stock: Number(variant.stock),
+            sku: variant.sku || `SKU-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          };
+        }),
       };
 
       let response;
@@ -1466,10 +1699,12 @@ export default function ProductManagement() {
         }
 
         toast({
-          title: "Product Updated",
-          description: `"${productData.name}" updated successfully.`,
-          status: "success",
-          duration: 3000,
+          title: usingColorFallback ? "Product Updated (Main Color Pending Backend Deploy)" : "Product Updated",
+          description: usingColorFallback
+            ? `"${productData.name}" shade saved, but the live server does not have /api/colors deployed yet to store Main Color.`
+            : `"${productData.name}" updated successfully.`,
+          status: usingColorFallback ? "warning" : "success",
+          duration: usingColorFallback ? 6000 : 3000,
           isClosable: true,
         });
       } else {
@@ -1491,10 +1726,12 @@ export default function ProductManagement() {
         }
 
         toast({
-          title: "Product Created",
-          description: `"${productData.name}" added successfully.`,
-          status: "success",
-          duration: 3000,
+          title: usingColorFallback ? "Product Created (Main Color Pending Backend Deploy)" : "Product Created",
+          description: usingColorFallback
+            ? `"${productData.name}" created, but the live server does not have /api/colors deployed yet to store Main Color.`
+            : `"${productData.name}" added successfully.`,
+          status: usingColorFallback ? "warning" : "success",
+          duration: usingColorFallback ? 6000 : 3000,
           isClosable: true,
         });
       }
@@ -1537,23 +1774,16 @@ export default function ProductManagement() {
   // Edit Product handler
   const handleEditProduct = (product) => {
     setSelectedProduct(product);
-    setSelectedCategory(categories.find((c) => c._id === product.category?._id || c._id === product.category));
+    const catId = product.category?._id || product.category;
+    const matchedCat =
+      categories.find((c) => String(c._id) === String(catId)) ||
+      (product.category && typeof product.category === "object" ? product.category : null);
+    setSelectedCategory(matchedCat);
 
     const productImages = product.images || [];
 
-    // Set variants from product data
+    // Set variants from product data (preserving SKU, size, price, stock, images, and _id)
     if (product.variants && product.variants.length > 0) {
-      // Ensure custom colors from product variants exist in availableColors
-      const productColors = product.variants
-        .map(v => (Array.isArray(v.color) ? v.color[0] : v.color))
-        .filter(Boolean);
-      if (productColors.length > 0) {
-        setAvailableColors(prev => {
-          const newColors = productColors.filter(c => !prev.some(p => p.toLowerCase() === c.toLowerCase()));
-          return newColors.length > 0 ? [...prev, ...newColors] : prev;
-        });
-      }
-
       // Ensure custom sizes from product variants exist in availableSizes
       const productSizes = product.variants
         .flatMap(v => getVariantSizes(v.size))
@@ -1566,21 +1796,25 @@ export default function ProductManagement() {
       }
 
       setVariants(product.variants.map(variant => {
-        const color = Array.isArray(variant.color) ? variant.color[0] || '' : variant.color || '';
+        const colorName = getVariantDisplayColor(variant);
+        const mainColorId = resolveLegacyMainColorId(variant, mainColors);
         const sizes = getVariantSizes(variant.size);
 
         return {
-          color: color,
+          ...(variant._id ? { _id: variant._id } : {}),
+          colorName,
+          mainColorId,
           size: sizes,
-          price: variant.price || '',
-          stock: variant.stock || '',
+          price: variant.price ?? '',
+          stock: variant.stock ?? '',
           sku: variant.sku || `SKU-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
         };
       }));
     } else {
       setVariants([
         {
-          color: '',
+          colorName: '',
+          mainColorId: '',
           size: [],
           price: '',
           stock: '',
@@ -1601,10 +1835,15 @@ export default function ProductManagement() {
 
   // Edit Category handler - No status field
   const handleEditCategory = (category) => {
+    revokePreviewIfBlob(newCategory.imagePreview);
     setSelectedCategory(category);
     setNewCategory({
       name: category.name,
-      description: category.description || ""
+      description: category.description || "",
+      image: category.image || "",
+      imageFile: null,
+      imagePreview: category.image || "",
+      removeImage: false,
     });
     setCurrentView("editCategory");
   };
@@ -1651,7 +1890,7 @@ export default function ProductManagement() {
 
     if (availableStock <= 0) {
       return (
-        <Badge colorScheme="red" fontSize="xs" px={2} py={1}>
+        <Badge bg="#fee2e2" color="#991b1b" borderRadius="full" fontSize="xs" px={3} py={1}>
           <Flex align="center" gap={1}>
             <FaExclamationTriangle size={10} />
             Out of Stock
@@ -1660,7 +1899,7 @@ export default function ProductManagement() {
       );
     } else if (availableStock <= 10) {
       return (
-        <Badge colorScheme="orange" fontSize="xs" px={2} py={1}>
+        <Badge bg="#fef3c7" color="#92400e" borderRadius="full" fontSize="xs" px={3} py={1}>
           <Flex align="center" gap={1}>
             <MdWarning size={12} />
             Low Stock ({availableStock})
@@ -1669,7 +1908,7 @@ export default function ProductManagement() {
       );
     } else {
       return (
-        <Badge colorScheme="green" fontSize="xs" px={2} py={1}>
+        <Badge bg="#dcfce7" color="#166534" borderRadius="full" fontSize="xs" px={3} py={1}>
           In Stock ({availableStock})
         </Badge>
       );
@@ -1710,47 +1949,29 @@ export default function ProductManagement() {
   // Render Form Views (Add/Edit Category/Product)
   if (currentView === "addCategory" || currentView === "editCategory" || currentView === "addProduct") {
     return (
-      <Flex
-        flexDirection="column"
-        pt={{ base: "120px", md: "75px" }}
-        height="100vh"
-        overflow="hidden"
-        css={globalScrollbarStyles}
-      >
-        <Card
-          bg="white"
-          shadow="xl"
-          height="100%"
-          display="flex"
-          flexDirection="column"
-          overflow="hidden"
-        >
-          <CardHeader bg="white" flexShrink={0}>
-            <Flex align="center" mb={4}>
+      <Flex flexDirection="column" minW={0}>
+        <Card display="flex" flexDirection="column" p={0} overflow="hidden">
+          <CardHeader p={{ base: 4, md: 5 }} borderBottom="1px solid rgba(124, 58, 237, 0.12)">
+            <Flex align="center">
               <Button
                 variant="ghost"
                 leftIcon={<FaArrowLeft />}
                 onClick={handleBack}
-                mr={4}
+                mr={3}
                 color={customColor}
-                _hover={{ bg: `${customColor}10` }}
+                _hover={{ bg: "#f5f0ff" }}
                 size="sm"
               >
                 Back
               </Button>
-              <Heading size="md" color="gray.700">
+              <Heading size="md" color="#1e1b3a">
                 {currentView === "addCategory" && "Add New Category"}
                 {currentView === "editCategory" && "Edit Category"}
                 {currentView === "addProduct" && (selectedProduct ? "Edit Product" : "Add New Product")}
               </Heading>
             </Flex>
           </CardHeader>
-          <CardBody
-            bg="white"
-            flex="1"
-            overflow="auto"
-            css={globalScrollbarStyles}
-          >
+          <CardBody p={{ base: 4, md: 6 }}>
             {/* Category Form - NO STATUS FIELD */}
             {(currentView === "addCategory" || currentView === "editCategory") && (
               <Box p={4}>
@@ -1782,6 +2003,55 @@ export default function ProductManagement() {
                     rows={2}
                     size="sm"
                   />
+                </FormControl>
+
+                <FormControl mb="20px">
+                  <FormLabel htmlFor="categoryImage" color="gray.700" fontSize="sm">Category Image</FormLabel>
+                  <Input
+                    id="categoryImage"
+                    type="file"
+                    accept="image/jpeg,image/jpg,image/png,image/webp,image/avif"
+                    onChange={handleCategoryImageChange}
+                    borderColor={`${customColor}50`}
+                    _hover={{ borderColor: customColor }}
+                    _focus={{ borderColor: customColor, boxShadow: `0 0 0 1px ${customColor}` }}
+                    bg="white"
+                    size="sm"
+                    p={1}
+                  />
+                  <Text fontSize="xs" color="gray.500" mt={1}>
+                    Supported formats: JPG, PNG, WebP, AVIF (max 15MB)
+                  </Text>
+                  {newCategory.imagePreview && (
+                    <Box
+                      mt={3}
+                      position="relative"
+                      display="inline-block"
+                      border="1px"
+                      borderColor="gray.200"
+                      borderRadius="md"
+                      p={1}
+                    >
+                      <Image
+                        src={newCategory.imagePreview}
+                        alt="Category preview"
+                        boxSize="96px"
+                        objectFit="cover"
+                        borderRadius="md"
+                      />
+                      <IconButton
+                        aria-label="Remove category image"
+                        icon={<FaTimes />}
+                        size="xs"
+                        colorScheme="red"
+                        position="absolute"
+                        top="-2"
+                        right="-2"
+                        borderRadius="full"
+                        onClick={handleRemoveCategoryImage}
+                      />
+                    </Box>
+                  )}
                 </FormControl>
 
                 <Flex justify="flex-end" mt={4} flexShrink={0}>
@@ -1851,9 +2121,9 @@ export default function ProductManagement() {
                       </FormControl>
                     )}
 
-                    <Grid templateColumns={["1fr", "1fr 1fr"]} gap={4} mb={4}>
+                    <Grid templateColumns={{ base: "1fr", md: "1fr 1fr" }} gap={4} mb={4}>
                       <FormControl isRequired>
-                        <FormLabel color="gray.700" fontSize="sm">Product Name *</FormLabel>
+                        <FormLabel color="gray.700" fontSize="sm">Product Name</FormLabel>
                         <Input
                           value={newProduct.name}
                           onChange={(e) => setNewProduct({ ...newProduct, name: e.target.value })}
@@ -1885,129 +2155,15 @@ export default function ProductManagement() {
                       </FormControl>
                     </Grid>
 
-                    {/* Custom Color Input Section */}
-                    <Box mb="20px">
-                      <Flex justify="space-between" align="center" mb={1}>
-                        <FormLabel color="gray.700" fontSize="sm" m={0}>
-                          Manage Colors
-                        </FormLabel>
-                        {variants.some(v => v.color) && (
-                          <Badge colorScheme="purple" fontSize="2xs" borderRadius="full" px={2} py={0.5}>
-                            {variants.filter(v => v.color).length} Variant{variants.filter(v => v.color).length > 1 ? "s" : ""}
-                          </Badge>
-                        )}
-                      </Flex>
-                      <Text fontSize="2xs" color="gray.500" mb={3}>
-                        Click any color below to apply or add it as a variant. Type a name to add a custom color.
-                      </Text>
-
-                      <Flex mb={3} gap={2}>
-                        <Input
-                          placeholder="Add custom color (e.g., Navy Blue, Teal)"
-                          value={customColorInput}
-                          onChange={(e) => setCustomColorInput(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault();
-                              handleAddCustomColor();
-                            }
-                          }}
-                          size="sm"
-                          borderColor={`${customColor}50`}
-                          _hover={{ borderColor: customColor }}
-                          _focus={{ borderColor: customColor, boxShadow: `0 0 0 1px ${customColor}` }}
-                          bg="white"
-                        />
-                        <Button
-                          size="sm"
-                          leftIcon={<FaPlus />}
-                          onClick={handleAddCustomColor}
-                          bg={customColor}
-                          _hover={{ bg: customHoverColor }}
-                          color="white"
-                          isDisabled={!customColorInput.trim()}
-                        >
-                          Add Color
-                        </Button>
-                      </Flex>
-
-                      {/* Available Colors Display */}
-                      <Flex flexWrap="wrap" gap={2} mb={2}>
-                        {availableColors.map((color) => {
-                          const isDefaultColor = ['Red', 'Blue', 'Green', 'Black', 'White', 'Yellow', 'Pink', 'Gray', 'Maroon', 'Purple'].includes(color);
-                          const isSelected = variants.some(
-                            (v) => v.color?.toLowerCase() === color.toLowerCase()
-                          );
-                          const colorHex = getColorHex(color);
-
-                          return (
-                            <Box key={color} position="relative">
-                              <Button
-                                size="xs"
-                                variant={isSelected ? "solid" : "outline"}
-                                bg={isSelected ? customColor : "white"}
-                                color={isSelected ? "white" : "gray.700"}
-                                borderColor={isSelected ? customColor : "gray.300"}
-                                fontSize="xs"
-                                fontWeight={isSelected ? "semibold" : "normal"}
-                                _hover={{
-                                  bg: isSelected ? customHoverColor : `${customColor}15`,
-                                  borderColor: customColor,
-                                  shadow: "sm",
-                                  transform: "translateY(-1px)",
-                                }}
-                                _active={{
-                                  transform: "scale(0.96)",
-                                }}
-                                transition="all 0.15s ease-in-out"
-                                cursor="pointer"
-                                onClick={() => handleColorClick(color)}
-                                leftIcon={
-                                  isSelected ? (
-                                    <Icon as={FaCheck} fontSize="10px" />
-                                  ) : (
-                                    <Box
-                                      as="span"
-                                      w="10px"
-                                      h="10px"
-                                      borderRadius="full"
-                                      bg={colorHex}
-                                      display="inline-block"
-                                      border={color.toLowerCase() === "white" ? "1px solid #CBD5E0" : "none"}
-                                      flexShrink={0}
-                                    />
-                                  )
-                                }
-                              >
-                                {color}
-                              </Button>
-                              {!isDefaultColor && (
-                                <IconButton
-                                  aria-label={`Remove ${color}`}
-                                  icon={<FaTimes />}
-                                  size="2xs"
-                                  colorScheme="red"
-                                  position="absolute"
-                                  top={-2}
-                                  right={-2}
-                                  borderRadius="full"
-                                  zIndex={2}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleRemoveColor(color);
-                                  }}
-                                />
-                              )}
-                            </Box>
-                          );
-                        })}
-                      </Flex>
-                    </Box>
-
                     {/* Variants Section */}
                     <Box mb="20px">
                       <Flex justify="space-between" align="center" mb={3}>
-                        <FormLabel color="gray.700" fontSize="sm" m={0}>Product Variants *</FormLabel>
+                        <Box>
+                          <FormLabel color="gray.700" fontSize="sm" m={0}>Product Variants *</FormLabel>
+                          <Text fontSize="2xs" color="gray.500">
+                            Enter each variant&apos;s shade (Color Name) and assign it to one of the 30 standard Main Colors.
+                          </Text>
+                        </Box>
                         <Button
                           size="sm"
                           leftIcon={<FaPlus />}
@@ -2023,9 +2179,11 @@ export default function ProductManagement() {
                       {variants.map((variant, index) => {
                         const isActive = activeVariantIndex === index;
                         const selectedSizes = getVariantSizes(variant.size);
+                        const selectedMainColor = resolveMainColorObj(variant);
+                        const badgeColorHex = selectedMainColor?.hex || getColorHex(variant.mainColorId || variant.colorName);
                         return (
                           <Box
-                            key={index}
+                            key={variant._id || index}
                             p={4}
                             border="1px"
                             borderColor={isActive ? customColor : "gray.200"}
@@ -2044,7 +2202,7 @@ export default function ProductManagement() {
                                 {variants.length > 1 && isActive && (
                                   <Badge colorScheme="purple" fontSize="2xs" variant="subtle">Active</Badge>
                                 )}
-                                {variant.color && (
+                                {(variant.colorName || selectedMainColor) && (
                                   <Badge
                                     fontSize="2xs"
                                     bg={`${customColor}20`}
@@ -2061,10 +2219,10 @@ export default function ProductManagement() {
                                       w="6px"
                                       h="6px"
                                       borderRadius="full"
-                                      bg={getColorHex(variant.color)}
-                                      border={variant.color.toLowerCase() === "white" ? "1px solid #CBD5E0" : "none"}
+                                      bg={badgeColorHex}
+                                      border={selectedMainColor?.isLight ? "1px solid #CBD5E0" : "none"}
                                     />
-                                    {variant.color}
+                                    {variant.colorName || "Shade"}{selectedMainColor ? ` · ${selectedMainColor.name}` : ""}
                                   </Badge>
                                 )}
                                 {selectedSizes.length > 0 && (
@@ -2094,61 +2252,70 @@ export default function ProductManagement() {
                               )}
                             </Flex>
 
-                          <Grid templateColumns={["1fr", "1fr 1fr", "1fr 1.6fr 1fr 1fr"]} gap={4} alignItems="start">
-                            {/* Color Selection */}
+                          <Grid templateColumns={{ base: "1fr", md: "1fr 1fr", lg: "1fr 1fr 1.6fr 0.9fr 0.9fr" }} gap={4} alignItems="start">
+                            {/* Color Name (Actual Shade) */}
                             <FormControl isRequired>
-                              <FormLabel fontSize="xs" color="gray.600">Color</FormLabel>
-                              <Select
-                                value={variant.color}
-                                onChange={(e) => handleVariantChange(index, 'color', e.target.value)}
-                                placeholder="Select color"
+                              <FormLabel fontSize="xs" color="gray.600">Color Name</FormLabel>
+                              <Input
+                                value={variant.colorName}
+                                onChange={(e) => handleVariantChange(index, 'colorName', e.target.value)}
+                                placeholder="e.g., Wine Maroon"
                                 size="sm"
                                 borderColor={`${customColor}50`}
                                 _hover={{ borderColor: customColor }}
                                 _focus={{ borderColor: customColor, boxShadow: `0 0 0 1px ${customColor}` }}
                                 bg="white"
-                              >
-                                <option value="">Select color</option>
-                                {availableColors.map(color => (
-                                  <option key={color} value={color}>{color}</option>
-                                ))}
-                              </Select>
+                              />
+                            </FormControl>
+
+                            {/* Controlled Main Color Dropdown with Search & Color Swatches */}
+                            <FormControl isRequired>
+                              <FormLabel fontSize="xs" color="gray.600">Main Color</FormLabel>
+                              <MainColorSelect
+                                mainColors={mainColors}
+                                selectedMainColor={selectedMainColor}
+                                selectedValue={variant.mainColorId}
+                                accentColor={customColor}
+                                onSelect={(optionValue) => handleVariantChange(index, 'mainColorId', optionValue)}
+                              />
                             </FormControl>
 
                             {/* Multi-Size Selection */}
                             <FormControl isRequired>
-                              <Flex justify="space-between" align="center" mb={1.5}>
+                              <Flex justify="space-between" align="center" mb={1.5} gap={2}>
                                 <FormLabel fontSize="xs" color="gray.600" m={0}>
-                                  Sizes * {selectedSizes.length > 0 && `(${selectedSizes.length})`}
+                                  Sizes {selectedSizes.length > 0 && `(${selectedSizes.length})`}
                                 </FormLabel>
-                                <Flex gap={1} align="center">
+                                <Flex gap={1.5} align="center" flexShrink={0}>
                                   <Button
-                                    size="2xs"
+                                    size="xs"
                                     variant="ghost"
                                     color={customColor}
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       handleToggleAllSizes(index);
                                     }}
-                                    fontSize="2xs"
-                                    px={1.5}
-                                    h="18px"
-                                    _hover={{ bg: `${customColor}15` }}
+                                    fontSize="xs"
+                                    px={2}
+                                    h="22px"
+                                    borderRadius="8px"
+                                    _hover={{ bg: "#f5f0ff" }}
                                   >
                                     {availableSizes.slice(0, 7).every(s => selectedSizes.includes(s)) ? "Clear" : "All"}
                                   </Button>
                                   <Button
-                                    size="2xs"
+                                    size="xs"
                                     variant="ghost"
-                                    color="gray.500"
+                                    color="#6b6890"
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       setShowAddCustomSize(prev => !prev);
                                     }}
-                                    fontSize="2xs"
-                                    px={1.5}
-                                    h="18px"
-                                    _hover={{ bg: "gray.100" }}
+                                    fontSize="xs"
+                                    px={2}
+                                    h="22px"
+                                    borderRadius="8px"
+                                    _hover={{ bg: "#f5f0ff", color: "#5b21b6" }}
                                   >
                                     + Custom
                                   </Button>
@@ -2156,10 +2323,13 @@ export default function ProductManagement() {
                               </Flex>
 
                               {showAddCustomSize && (
-                                <Flex gap={1} mb={2}>
+                                <Flex gap={2} mb={2} align="center">
                                   <Input
                                     placeholder="e.g. 38, 10, FREE"
-                                    size="2xs"
+                                    size="xs"
+                                    h="32px"
+                                    px={3}
+                                    borderRadius="10px"
                                     value={customSizeInput}
                                     onChange={(e) => setCustomSizeInput(e.target.value)}
                                     onKeyDown={(e) => {
@@ -2168,12 +2338,16 @@ export default function ProductManagement() {
                                         handleAddCustomSize(customSizeInput);
                                       }
                                     }}
-                                    bg="white"
+                                    bg="rgba(255, 255, 255, 0.9)"
                                   />
                                   <Button
-                                    size="2xs"
-                                    colorScheme="purple"
-                                    bg={customColor}
+                                    size="xs"
+                                    h="32px"
+                                    px={4}
+                                    minW="54px"
+                                    borderRadius="10px"
+                                    variant="primary"
+                                    flexShrink={0}
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       handleAddCustomSize(customSizeInput);
@@ -2184,24 +2358,25 @@ export default function ProductManagement() {
                                 </Flex>
                               )}
 
-                              <Flex wrap="wrap" gap={1}>
+                              <Flex wrap="wrap" gap={1.5}>
                                 {availableSizes.map(size => {
                                   const isSizeSelected = selectedSizes.includes(size);
                                   return (
                                     <Button
                                       key={size}
                                       size="xs"
-                                      px={2}
-                                      h="26px"
-                                      minW="32px"
+                                      px={2.5}
+                                      h="28px"
+                                      minW="34px"
+                                      borderRadius="8px"
                                       fontSize="xs"
                                       variant={isSizeSelected ? "solid" : "outline"}
-                                      bg={isSizeSelected ? customColor : "white"}
-                                      color={isSizeSelected ? "white" : "gray.700"}
-                                      borderColor={isSizeSelected ? customColor : "gray.300"}
-                                      fontWeight={isSizeSelected ? "bold" : "normal"}
+                                      bg={isSizeSelected ? customColor : "rgba(255, 255, 255, 0.85)"}
+                                      color={isSizeSelected ? "white" : "#1e1b3a"}
+                                      borderColor={isSizeSelected ? customColor : "rgba(124, 58, 237, 0.24)"}
+                                      fontWeight={isSizeSelected ? "bold" : "500"}
                                       _hover={{
-                                        bg: isSizeSelected ? customHoverColor : `${customColor}15`,
+                                        bg: isSizeSelected ? customHoverColor : "#f5f0ff",
                                         borderColor: customColor,
                                       }}
                                       _active={{ transform: "scale(0.95)" }}
@@ -2375,7 +2550,17 @@ export default function ProductManagement() {
           color="white"
           onClick={handleSubmitProduct}
           isLoading={isSubmitting}
-          isDisabled={!selectedCategory || !newProduct.color}
+          isDisabled={
+            !selectedCategory?._id ||
+            !newProduct.name?.trim() ||
+            variants.length === 0 ||
+            variants.some((v) => {
+              const sizes = getVariantSizes(v.size);
+              const hasPrice = v.price !== '' && v.price !== null && v.price !== undefined && !isNaN(Number(v.price));
+              const hasStock = v.stock !== '' && v.stock !== null && v.stock !== undefined && !isNaN(Number(v.stock));
+              return !v.colorName?.trim() || !v.mainColorId || sizes.length === 0 || !hasPrice || !hasStock;
+            })
+          }
           size="sm"
         >
           {selectedProduct ? "Update Product" : "Create Product"}
@@ -2390,90 +2575,44 @@ export default function ProductManagement() {
     );
   }
 
-  // Main Dashboard View with Fixed Layout
+  // Main Dashboard View
   return (
-    <Flex
-      flexDirection="column"
-      pt={{ base: "140px", md: "75px" }}
-      height={{ base: "auto", lg: "100vh" }}
-      minHeight="100vh"
-      overflowX="hidden"
-      overflowY="auto"
-      css={globalScrollbarStyles}
-    >
-      {/* Fixed Statistics Cards */}
-      <Box
-        flexShrink={0}
-        p={{ base: 1, md: 4 }}
-        pb={0}
-        mt={{ base: 0, md: 0 }}
-      >
+    <Flex flexDirection="column" minW={0} gap="20px">
+      {/* Statistics / View Switcher Cards */}
+      <Box>
         <Grid
-          templateColumns={{ base: "1fr 1fr", md: "repeat(5, 1fr)" }}
-          gap={{ base: "10px", md: "15px" }}
-          mb={{ base: "15px", md: "20px" }}
+          templateColumns={{ base: "1fr", sm: "repeat(2, 1fr)", md: "repeat(3, 1fr)", xl: "repeat(5, 1fr)" }}
+          gap="16px"
         >
           {/* All Categories Card */}
           <Card
-            minH={{ base: "65px", md: "75px" }}
+            minH="78px"
             cursor="pointer"
             onClick={() => setCurrentView("categories")}
             border={currentView === "categories" ? "2px solid" : "1px solid"}
-            borderColor={currentView === "categories" ? customColor : `${customColor}30`}
-            transition="all 0.2s ease-in-out"
-            bg="white"
-            position="relative"
-            overflow="hidden"
-            _before={{
-              content: '""',
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background: `linear-gradient(135deg, ${customColor}15, transparent)`,
-              opacity: 0,
-              transition: "opacity 0.2s ease-in-out",
-            }}
-            _hover={{
-              transform: { base: "none", md: "translateY(-2px)" },
-              shadow: { base: "none", md: "lg" },
-              _before: {
-                opacity: 1,
-              },
-              borderColor: customColor,
-            }}
+            borderColor={currentView === "categories" ? customColor : "rgba(255, 255, 255, 0.85)"}
+            p={{ base: 3, md: 4 }}
           >
-            <CardBody position="relative" zIndex={1} p={{ base: 2, md: 4 }}>
-              <Flex flexDirection="row" align="center" justify="center" w="100%">
+            <CardBody p={0}>
+              <Flex flexDirection="row" align="center" justify="space-between" w="100%" gap={3}>
                 <Stat me="auto">
-                  <StatLabel
-                    fontSize={{ base: "2xs", md: "xs" }}
-                    color="gray.600"
-                    fontWeight="bold"
-                    pb="1px"
-                  >
+                  <StatLabel fontSize="12px" color="#6b6890" fontWeight="600" pb="1px">
                     All Categories
                   </StatLabel>
-                  <Flex>
-                    <StatNumber fontSize={{ base: "sm", md: "md" }} color={textColor}>
-                      {isLoadingCategories ? <Spinner size="xs" /> : categories.length}
-                    </StatNumber>
-                  </Flex>
+                  <StatNumber fontSize="20px" fontWeight="700" color={textColor}>
+                    {isLoadingCategories ? <Spinner size="xs" color={customColor} /> : categories.length}
+                  </StatNumber>
                 </Stat>
                 <IconBox
-                  as="box"
-                  h={{ base: "30px", md: "35px" }}
-                  w={{ base: "30px", md: "35px" }}
-                  bg={customColor}
-                  transition="all 0.2s ease-in-out"
+                  as="div"
+                  h="40px"
+                  w="40px"
+                  borderRadius="12px"
+                  bg="linear-gradient(135deg, #7c3aed, #a855f7)"
+                  boxShadow="0 8px 18px rgba(124, 58, 237, 0.28)"
+                  flexShrink={0}
                 >
-                  <Icon
-                    as={MdCategory}
-                    h={{ base: "14px", md: "18px" }}
-                    w={{ base: "14px", md: "18px" }}
-                    color="white"
-                  />
+                  <Icon as={MdCategory} h="18px" w="18px" color="white" />
                 </IconBox>
               </Flex>
             </CardBody>
@@ -2481,65 +2620,33 @@ export default function ProductManagement() {
 
           {/* All Products Card */}
           <Card
-            minH={{ base: "65px", md: "75px" }}
+            minH="78px"
             cursor="pointer"
             onClick={() => setCurrentView("products")}
             border={currentView === "products" ? "2px solid" : "1px solid"}
-            borderColor={currentView === "products" ? customColor : `${customColor}30`}
-            transition="all 0.2s ease-in-out"
-            bg="white"
-            position="relative"
-            overflow="hidden"
-            _before={{
-              content: '""',
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background: `linear-gradient(135deg, ${customColor}15, transparent)`,
-              opacity: 0,
-              transition: "opacity 0.2s ease-in-out",
-            }}
-            _hover={{
-              transform: { base: "none", md: "translateY(-2px)" },
-              shadow: { base: "none", md: "lg" },
-              _before: {
-                opacity: 1,
-              },
-              borderColor: customColor,
-            }}
+            borderColor={currentView === "products" ? customColor : "rgba(255, 255, 255, 0.85)"}
+            p={{ base: 3, md: 4 }}
           >
-            <CardBody position="relative" zIndex={1} p={{ base: 2, md: 4 }}>
-              <Flex flexDirection="row" align="center" justify="center" w="100%">
+            <CardBody p={0}>
+              <Flex flexDirection="row" align="center" justify="space-between" w="100%" gap={3}>
                 <Stat me="auto">
-                  <StatLabel
-                    fontSize={{ base: "2xs", md: "xs" }}
-                    color="gray.600"
-                    fontWeight="bold"
-                    pb="1px"
-                  >
+                  <StatLabel fontSize="12px" color="#6b6890" fontWeight="600" pb="1px">
                     All Products
                   </StatLabel>
-                  <Flex>
-                    <StatNumber fontSize={{ base: "sm", md: "md" }} color={textColor}>
-                      {isLoadingProducts ? <Spinner size="xs" /> : products.length}
-                    </StatNumber>
-                  </Flex>
+                  <StatNumber fontSize="20px" fontWeight="700" color={textColor}>
+                    {isLoadingProducts ? <Spinner size="xs" color={customColor} /> : products.length}
+                  </StatNumber>
                 </Stat>
                 <IconBox
-                  as="box"
-                  h={{ base: "30px", md: "35px" }}
-                  w={{ base: "30px", md: "35px" }}
-                  bg={customColor}
-                  transition="all 0.2s ease-in-out"
+                  as="div"
+                  h="40px"
+                  w="40px"
+                  borderRadius="12px"
+                  bg="linear-gradient(135deg, #8b5cf6, #c084fc)"
+                  boxShadow="0 8px 18px rgba(124, 58, 237, 0.28)"
+                  flexShrink={0}
                 >
-                  <Icon
-                    as={IoCheckmarkDoneCircleSharp}
-                    h={{ base: "14px", md: "18px" }}
-                    w={{ base: "14px", md: "18px" }}
-                    color="white"
-                  />
+                  <Icon as={IoCheckmarkDoneCircleSharp} h="18px" w="18px" color="white" />
                 </IconBox>
               </Flex>
             </CardBody>
@@ -2547,70 +2654,38 @@ export default function ProductManagement() {
 
           {/* Available Stock Card */}
           <Card
-            minH={{ base: "65px", md: "75px" }}
+            minH="78px"
             cursor="pointer"
             onClick={() => setCurrentView("stockAnalysis")}
             border={currentView === "stockAnalysis" ? "2px solid" : "1px solid"}
-            borderColor={currentView === "stockAnalysis" ? customColor : `${customColor}30`}
-            transition="all 0.2s ease-in-out"
-            bg="white"
-            position="relative"
-            overflow="hidden"
-            _before={{
-              content: '""',
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background: `linear-gradient(135deg, ${customColor}15, transparent)`,
-              opacity: 0,
-              transition: "opacity 0.2s ease-in-out",
-            }}
-            _hover={{
-              transform: { base: "none", md: "translateY(-2px)" },
-              shadow: { base: "none", md: "lg" },
-              _before: {
-                opacity: 1,
-              },
-              borderColor: customColor,
-            }}
+            borderColor={currentView === "stockAnalysis" ? customColor : "rgba(255, 255, 255, 0.85)"}
+            p={{ base: 3, md: 4 }}
           >
-            <CardBody position="relative" zIndex={1} p={{ base: 2, md: 4 }}>
-              <Flex flexDirection="row" align="center" justify="center" w="100%">
+            <CardBody p={0}>
+              <Flex flexDirection="row" align="center" justify="space-between" w="100%" gap={3}>
                 <Stat me="auto">
-                  <StatLabel
-                    fontSize={{ base: "2xs", md: "xs" }}
-                    color="gray.600"
-                    fontWeight="bold"
-                    pb="1px"
-                  >
+                  <StatLabel fontSize="12px" color="#6b6890" fontWeight="600" pb="1px">
                     Available Stock
                   </StatLabel>
-                  <Flex>
-                    <StatNumber fontSize={{ base: "sm", md: "md" }} color={textColor}>
-                      {isLoadingProducts || isLoadingOrders ? <Spinner size="xs" /> :
-                        calculateTotalAvailableStock().toLocaleString()
-                      }
-                    </StatNumber>
-                  </Flex>
-                  <Text fontSize={{ base: "2xs", md: "xs" }} color="gray.500" mt={{ base: 0.5, md: 1 }}>
+                  <StatNumber fontSize="20px" fontWeight="700" color={textColor}>
+                    {isLoadingProducts || isLoadingOrders ? <Spinner size="xs" color={customColor} /> :
+                      calculateTotalAvailableStock().toLocaleString()
+                    }
+                  </StatNumber>
+                  <Text fontSize="11px" color="#6b6890" mt={0.5}>
                     {getLowStockProducts().length} low stock
                   </Text>
                 </Stat>
                 <IconBox
-                  as="box"
-                  h={{ base: "30px", md: "35px" }}
-                  w={{ base: "30px", md: "35px" }}
-                  bg={customColor}
-                  transition="all 0.2s ease-in-out"
+                  as="div"
+                  h="40px"
+                  w="40px"
+                  borderRadius="12px"
+                  bg="linear-gradient(135deg, #6d28d9, #a855f7)"
+                  boxShadow="0 8px 18px rgba(124, 58, 237, 0.28)"
+                  flexShrink={0}
                 >
-                  <Icon
-                    as={FaChartLine}
-                    h={{ base: "14px", md: "18px" }}
-                    w={{ base: "14px", md: "18px" }}
-                    color="white"
-                  />
+                  <Icon as={FaChartLine} h="18px" w="18px" color="white" />
                 </IconBox>
               </Flex>
             </CardBody>
@@ -2618,70 +2693,38 @@ export default function ProductManagement() {
 
           {/* Stock Alerts Card */}
           <Card
-            minH={{ base: "65px", md: "75px" }}
+            minH="78px"
             cursor="pointer"
             onClick={() => setCurrentView("stockAlerts")}
             border={currentView === "stockAlerts" ? "2px solid" : "1px solid"}
-            borderColor={currentView === "stockAlerts" ? customColor : `${customColor}30`}
-            transition="all 0.2s ease-in-out"
-            bg="white"
-            position="relative"
-            overflow="hidden"
-            _before={{
-              content: '""',
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background: `linear-gradient(135deg, ${customColor}15, transparent)`,
-              opacity: 0,
-              transition: "opacity 0.2s ease-in-out",
-            }}
-            _hover={{
-              transform: { base: "none", md: "translateY(-2px)" },
-              shadow: { base: "none", md: "lg" },
-              _before: {
-                opacity: 1,
-              },
-              borderColor: customColor,
-            }}
+            borderColor={currentView === "stockAlerts" ? customColor : "rgba(255, 255, 255, 0.85)"}
+            p={{ base: 3, md: 4 }}
           >
-            <CardBody position="relative" zIndex={1} p={{ base: 2, md: 4 }}>
-              <Flex flexDirection="row" align="center" justify="center" w="100%">
+            <CardBody p={0}>
+              <Flex flexDirection="row" align="center" justify="space-between" w="100%" gap={3}>
                 <Stat me="auto">
-                  <StatLabel
-                    fontSize={{ base: "2xs", md: "xs" }}
-                    color="gray.600"
-                    fontWeight="bold"
-                    pb="1px"
-                  >
+                  <StatLabel fontSize="12px" color="#6b6890" fontWeight="600" pb="1px">
                     Stock Alerts
                   </StatLabel>
-                  <Flex>
-                    <StatNumber fontSize={{ base: "sm", md: "md" }} color={textColor}>
-                      {isLoadingProducts || isLoadingOrders ? <Spinner size="xs" /> :
-                        getOutOfStockProducts().length
-                      }
-                    </StatNumber>
-                  </Flex>
-                  <Text fontSize={{ base: "2xs", md: "xs" }} color="red.500" mt={{ base: 0.5, md: 1 }}>
+                  <StatNumber fontSize="20px" fontWeight="700" color={textColor}>
+                    {isLoadingProducts || isLoadingOrders ? <Spinner size="xs" color={customColor} /> :
+                      getOutOfStockProducts().length
+                    }
+                  </StatNumber>
+                  <Text fontSize="11px" color="#dc2626" mt={0.5}>
                     {getOutOfStockProducts().length} out of stock
                   </Text>
                 </Stat>
                 <IconBox
-                  as="box"
-                  h={{ base: "30px", md: "35px" }}
-                  w={{ base: "30px", md: "35px" }}
-                  bg="red.500"
-                  transition="all 0.2s ease-in-out"
+                  as="div"
+                  h="40px"
+                  w="40px"
+                  borderRadius="12px"
+                  bg="linear-gradient(135deg, #ef4444, #f87171)"
+                  boxShadow="0 8px 18px rgba(239, 68, 68, 0.25)"
+                  flexShrink={0}
                 >
-                  <Icon
-                    as={FaExclamationTriangle}
-                    h={{ base: "12px", md: "14px" }}
-                    w={{ base: "12px", md: "14px" }}
-                    color="white"
-                  />
+                  <Icon as={FaExclamationTriangle} h="16px" w="16px" color="white" />
                 </IconBox>
               </Flex>
             </CardBody>
@@ -2689,65 +2732,33 @@ export default function ProductManagement() {
 
           {/* Active Offers Card */}
           <Card
-            minH={{ base: "65px", md: "75px" }}
+            minH="78px"
             cursor="pointer"
             onClick={() => setCurrentView("offers")}
             border={currentView === "offers" ? "2px solid" : "1px solid"}
-            borderColor={currentView === "offers" ? customColor : `${customColor}30`}
-            transition="all 0.2s ease-in-out"
-            bg="white"
-            position="relative"
-            overflow="hidden"
-            _before={{
-              content: '""',
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background: `linear-gradient(135deg, ${customColor}15, transparent)`,
-              opacity: 0,
-              transition: "opacity 0.2s ease-in-out",
-            }}
-            _hover={{
-              transform: { base: "none", md: "translateY(-2px)" },
-              shadow: { base: "none", md: "lg" },
-              _before: {
-                opacity: 1,
-              },
-              borderColor: customColor,
-            }}
+            borderColor={currentView === "offers" ? customColor : "rgba(255, 255, 255, 0.85)"}
+            p={{ base: 3, md: 4 }}
           >
-            <CardBody position="relative" zIndex={1} p={{ base: 2, md: 4 }}>
-              <Flex flexDirection="row" align="center" justify="center" w="100%">
+            <CardBody p={0}>
+              <Flex flexDirection="row" align="center" justify="space-between" w="100%" gap={3}>
                 <Stat me="auto">
-                  <StatLabel
-                    fontSize={{ base: "2xs", md: "xs" }}
-                    color="gray.600"
-                    fontWeight="bold"
-                    pb="1px"
-                  >
+                  <StatLabel fontSize="12px" color="#6b6890" fontWeight="600" pb="1px">
                     Active Offers
                   </StatLabel>
-                  <Flex>
-                    <StatNumber fontSize={{ base: "sm", md: "md" }} color={textColor}>
-                      {isLoadingOffers ? <Spinner size="xs" /> : offers.length}
-                    </StatNumber>
-                  </Flex>
+                  <StatNumber fontSize="20px" fontWeight="700" color={textColor}>
+                    {isLoadingOffers ? <Spinner size="xs" color={customColor} /> : offers.length}
+                  </StatNumber>
                 </Stat>
                 <IconBox
-                  as="box"
-                  h={{ base: "30px", md: "35px" }}
-                  w={{ base: "30px", md: "35px" }}
-                  bg="green.500"
-                  transition="all 0.2s ease-in-out"
+                  as="div"
+                  h="40px"
+                  w="40px"
+                  borderRadius="12px"
+                  bg="linear-gradient(135deg, #10b981, #34d399)"
+                  boxShadow="0 8px 18px rgba(16, 185, 129, 0.25)"
+                  flexShrink={0}
                 >
-                  <Icon
-                    as={FaPercentage}
-                    h={{ base: "12px", md: "14px" }}
-                    w={{ base: "12px", md: "14px" }}
-                    color="white"
-                  />
+                  <Icon as={FaPercentage} h="16px" w="16px" color="white" />
                 </IconBox>
               </Flex>
             </CardBody>
@@ -2755,50 +2766,29 @@ export default function ProductManagement() {
         </Grid>
       </Box>
 
-      {/* Scrollable Table Container */}
-      <Box
-        flex="1"
-        display="flex"
-        flexDirection="column"
-        p={{ base: 2, md: 4 }}
-        pt={0}
-        overflow={{ base: "visible", lg: "hidden" }}
-        minH={{ base: "500px", lg: "auto" }}
-      >
-        <Card
-          shadow="lg"
-          bg="white"
-          display="flex"
-          flexDirection="column"
-          height="100%"
-          minH={{ base: "400px", lg: "0" }}
-          overflow="hidden"
-        >
-          {/* Fixed Table Header */}
+      {/* Table / View Container */}
+      <Box minW={0}>
+        <Card p={0} display="flex" flexDirection="column" overflow="hidden">
           <CardHeader
-            p="16px"
-            pb="12px"
-            bg="white"
-            flexShrink={0}
+            p={{ base: "16px", md: "20px" }}
             borderBottom="1px solid"
-            borderColor={`${customColor}20`}
+            borderColor="rgba(124, 58, 237, 0.12)"
           >
             <Flex justify="space-between" align="center" flexWrap="wrap" gap={3}>
-              {/* Title */}
-              <Heading size="sm" flexShrink={0} color="gray.700">
-                {currentView === "categories" && "🏷️ Categories"}
-                {currentView === "products" && "🛒 Products"}
-                {currentView === "offers" && "🎟️ Offers/Coupons"}
-                {currentView === "stockAnalysis" && "📊 Stock Analysis"}
-                {currentView === "stockAlerts" && "⚠️ Stock Alerts"}
+              <Heading size="sm" fontWeight="700" flexShrink={0} color="#1e1b3a">
+                {currentView === "categories" && "Categories"}
+                {currentView === "products" && "Products"}
+                {currentView === "offers" && "Offers / Coupons"}
+                {currentView === "stockAnalysis" && "Stock Analysis"}
+                {currentView === "stockAlerts" && "Stock Alerts"}
               </Heading>
 
-              {/* Search Bar - Only show for categories, products, and offers */}
+              {/* Search Bar - Full width on mobile */}
               {(currentView === "categories" || currentView === "products" || currentView === "offers") && (
-                <Flex align="center" flex="1" maxW="350px" minW="200px">
+                <Flex align="center" flex={{ base: "1 1 100%", md: "1" }} maxW={{ base: "100%", md: "360px" }} order={{ base: 3, md: 2 }}>
                   <InputGroup size="sm" w="100%">
                     <InputLeftElement pointerEvents="none">
-                      <Icon as={FaSearch} color="gray.400" boxSize={3} />
+                      <Icon as={FaSearch} color="#a29fc4" boxSize={3} />
                     </InputLeftElement>
                     <Input
                       placeholder={
@@ -2811,11 +2801,6 @@ export default function ProductManagement() {
                       value={searchTerm}
                       onChange={handleSearchChange}
                       pl="32px"
-                      borderRadius="md"
-                      borderColor={`${customColor}50`}
-                      _hover={{ borderColor: customColor }}
-                      _focus={{ borderColor: customColor, boxShadow: `0 0 0 1px ${customColor}` }}
-                      bg="white"
                       fontSize="sm"
                     />
                     {searchTerm && (
@@ -2824,8 +2809,7 @@ export default function ProductManagement() {
                           size="xs"
                           variant="ghost"
                           onClick={handleClearSearch}
-                          color="gray.400"
-                          _hover={{ color: "gray.600" }}
+                          color="#6b6890"
                         >
                           ✕
                         </Button>
@@ -2835,12 +2819,9 @@ export default function ProductManagement() {
                 </Flex>
               )}
 
-              {/* Add Button - Only show for categories and products */}
               {(currentView === "categories" || currentView === "products") && (
                 <Button
-                  bg={customColor}
-                  _hover={{ bg: customHoverColor }}
-                  color="white"
+                  variant="primary"
                   onClick={() => {
                     if (currentView === "categories") {
                       setCurrentView("addCategory");
@@ -2850,7 +2831,7 @@ export default function ProductManagement() {
                       setNewProduct(initialProduct);
                       setVariants([{
                         color: '',
-                        size: '',
+                        size: [],
                         price: '',
                         stock: '',
                         sku: `SKU-${Date.now()}-${Math.floor(Math.random() * 1000)}`
@@ -2859,11 +2840,10 @@ export default function ProductManagement() {
                     }
                   }}
                   fontSize="sm"
-                  borderRadius="6px"
                   flexShrink={0}
                   leftIcon={<FaPlusCircle />}
                   size="sm"
-                  px={3}
+                  order={{ base: 2, md: 3 }}
                 >
                   {currentView === "categories" ? "Add Category" : "Add Product"}
                 </Button>
@@ -2871,308 +2851,173 @@ export default function ProductManagement() {
             </Flex>
           </CardHeader>
 
-          {/* Scrollable Table Content Area */}
-          <CardBody
-            bg="white"
-            flex="1"
-            display="flex"
-            flexDirection="column"
-            p={0}
-            overflow="hidden"
-            minH={{ base: "300px", md: "auto" }}
-          >
+          <CardBody p={0}>
             {isLoadingData || isLoadingOffers ? (
-              <Flex justify="center" align="center" py={6} flex="1">
+              <Flex justify="center" align="center" py={12}>
                 <Spinner size="lg" color={customColor} />
-                <Text ml={3} fontSize="sm">Loading data...</Text>
+                <Text ml={3} fontSize="sm" color="#6b6890">Loading data...</Text>
               </Flex>
             ) : (
-              <Box flex="1" display="flex" flexDirection="column" overflow="hidden">
+              <Box>
                 {/* Categories Table */}
                 {currentView === "categories" && (
                   <>
-                    {/* Table Container */}
-                    <Box
-                      flex="1"
-                      display="flex"
-                      flexDirection="column"
-                      overflow="hidden"
-                    >
-                      {/* Scrollable Table Area */}
-                      <Box
-                        flex="1"
-                        overflow="auto"
-                        css={globalScrollbarStyles}
-                      >
-                        <Table variant="simple" size={{ base: "sm", md: "md" }} bg="transparent" minW={{ base: "800px", lg: "100%" }}>
-                          {/* Fixed Header */}
-                          <Thead>
-                            <Tr>
-                              <Th
-                                color="gray.100"
-                                borderColor={`${customColor}30`}
-                                position="sticky"
-                                top={0}
-                                bg={`${customColor}`}
-                                zIndex={10}
-                                fontWeight="bold"
-                                fontSize="sm"
-                                py={3}
-                                borderBottom="2px solid"
-                                borderBottomColor={`${customColor}50`}
-                              >
-                                #
-                              </Th>
-                              <Th
-                                color="gray.100"
-                                borderColor={`${customColor}30`}
-                                position="sticky"
-                                top={0}
-                                bg={`${customColor}`}
-                                zIndex={10}
-                                fontWeight="bold"
-                                fontSize="sm"
-                                py={3}
-                                borderBottom="2px solid"
-                                borderBottomColor={`${customColor}50`}
-                              >
-                                Name
-                              </Th>
-                              <Th
-                                color="gray.100"
-                                borderColor={`${customColor}30`}
-                                position="sticky"
-                                top={0}
-                                bg={`${customColor}`}
-                                zIndex={10}
-                                fontWeight="bold"
-                                fontSize="sm"
-                                py={3}
-                                borderBottom="2px solid"
-                                borderBottomColor={`${customColor}50`}
-                              >
-                                Description
-                              </Th>
-                              <Th
-                                color="gray.100"
-                                borderColor={`${customColor}30`}
-                                position="sticky"
-                                top={0}
-                                bg={`${customColor}`}
-                                zIndex={10}
-                                fontWeight="bold"
-                                fontSize="sm"
-                                py={3}
-                                borderBottom="2px solid"
-                                borderBottomColor={`${customColor}50`}
-                              >
-                                Status
-                              </Th>
+                    <Box overflowX="auto" w="100%">
+                      <Table variant="simple" size={{ base: "sm", md: "md" }} bg="transparent" minW="640px">
+                        <Thead>
+                          <Tr>
+                            <Th>#</Th>
+                            <Th>Name</Th>
+                            <Th>Description</Th>
+                            <Th>Status</Th>
+                            <Th>Actions</Th>
+                          </Tr>
+                        </Thead>
 
-                              <Th
-                                color="gray.100"
-                                borderColor={`${customColor}30`}
-                                position="sticky"
-                                top={0}
-                                bg={`${customColor}`}
-                                zIndex={10}
-                                fontWeight="bold"
-                                fontSize="sm"
-                                py={3}
-                                borderBottom="2px solid"
-                                borderBottomColor={`${customColor}50`}
-                              >
-                                Actions
-                              </Th>
-                            </Tr>
-                          </Thead>
-
-                          {/* Scrollable Body */}
-                          <Tbody bg="transparent">
-                            {currentCategories.length > 0 ? (
-                              currentCategories.map((cat, idx) => (
-                                <Tr
-                                  key={cat._id || idx}
-                                  bg="transparent"
-                                  _hover={{ bg: `${customColor}10` }}
-                                  borderBottom="1px"
-                                  borderColor={`${customColor}20`}
-                                  height="60px"
-                                >
-                                  <Td borderColor={`${customColor}20`} fontSize="sm" py={3}>
-                                    {indexOfFirstItem + idx + 1}
-                                  </Td>
-                                  <Td borderColor={`${customColor}20`} fontWeight="medium" fontSize="sm" py={3}>
-                                    {cat.name}
-                                  </Td>
-                                  <Td borderColor={`${customColor}20`} fontSize="sm" py={3}>
-                                    <Text noOfLines={1} maxW="200px">
-                                      {cat.description || "-"}
-                                    </Text>
-                                  </Td>
-                                  <Td borderColor={`${customColor}20`} fontSize="sm" py={3}>
-                                    <Badge
-                                      bg="#9d4edd"
-                                      color="white"
-                                      px={3}
-                                      py={1}
-                                      borderRadius="full"
-                                      fontSize="sm"
-                                      fontWeight="bold"
-                                    >
-                                      {cat.status || "Active"}
-                                    </Badge>
-                                  </Td>
-
-                                  <Td borderColor={`${customColor}20`} fontSize="sm" py={3}>
-                                    <Flex gap={2}>
-                                      <IconButton
-                                        aria-label="View category"
-                                        icon={<FaEye />}
-                                        bg="white"
-                                        color="blue.500"
-                                        border="1px"
-                                        borderColor="blue.500"
-                                        _hover={{ bg: "blue.500", color: "white" }}
-                                        size="sm"
-                                        onClick={() => handleViewCategory(cat)}
+                        <Tbody bg="transparent">
+                          {currentCategories.length > 0 ? (
+                            currentCategories.map((cat, idx) => (
+                              <Tr key={cat._id || idx} height="60px">
+                                <Td fontSize="sm" color="#6b6890">
+                                  {indexOfFirstItem + idx + 1}
+                                </Td>
+                                <Td fontWeight="600" fontSize="sm" color="#1e1b3a">
+                                  <Flex align="center" gap={3}>
+                                    {cat.image ? (
+                                      <Image
+                                        src={cat.image}
+                                        alt={cat.name}
+                                        boxSize="36px"
+                                        objectFit="cover"
+                                        borderRadius="10px"
+                                        flexShrink={0}
                                       />
-                                      <IconButton
-                                        aria-label="Edit category"
-                                        icon={<FaEdit />}
-                                        bg="white"
-                                        color={customColor}
-                                        border="1px"
-                                        borderColor={customColor}
-                                        _hover={{ bg: customColor, color: "white" }}
-                                        size="sm"
-                                        onClick={() => handleEditCategory(cat)}
-                                      />
-                                      <IconButton
-                                        aria-label="Delete category"
-                                        icon={<FaTrash />}
-                                        bg="white"
-                                        color="red.500"
-                                        border="1px"
-                                        borderColor="red.500"
-                                        _hover={{ bg: "red.500", color: "white" }}
-                                        size="sm"
-                                        onClick={() => handleDeleteCategory(cat)}
-                                      />
-                                      <IconButton
-                                        aria-label="Apply discount"
-                                        icon={<FaPercentage />}
-                                        bg="white"
-                                        color="green.500"
-                                        border="1px"
-                                        borderColor="green.500"
-                                        _hover={{ bg: "green.500", color: "white" }}
-                                        size="sm"
-                                        onClick={() => handleOpenCategoryDiscountModal(cat)}
-                                      />
-                                    </Flex>
-                                  </Td>
-                                </Tr>
-                              ))
-                            ) : (
-                              <Tr>
-                                <Td colSpan={6} textAlign="center" py={6}>
-                                  <Text fontSize="sm">
-                                    {categories.length === 0
-                                      ? "No categories found. Click 'Add Category' to create one."
-                                      : categorySearch
-                                        ? "No categories match your search."
-                                        : "No categories available."}
+                                    ) : null}
+                                    <Text>{cat.name}</Text>
+                                  </Flex>
+                                </Td>
+                                <Td fontSize="sm" color="#6b6890">
+                                  <Text noOfLines={1} maxW="220px">
+                                    {cat.description || "—"}
                                   </Text>
                                 </Td>
+                                <Td fontSize="sm">
+                                  <Badge
+                                    bg="#dcfce7"
+                                    color="#166534"
+                                    px={3}
+                                    py={1}
+                                    borderRadius="full"
+                                    fontSize="xs"
+                                    fontWeight="600"
+                                  >
+                                    {cat.status || "Active"}
+                                  </Badge>
+                                </Td>
+
+                                <Td fontSize="sm">
+                                  <Flex gap={2}>
+                                    <IconButton
+                                      aria-label="View category"
+                                      icon={<FaEye />}
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => handleViewCategory(cat)}
+                                    />
+                                    <IconButton
+                                      aria-label="Edit category"
+                                      icon={<FaEdit />}
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => handleEditCategory(cat)}
+                                    />
+                                    <IconButton
+                                      aria-label="Delete category"
+                                      icon={<FaTrash />}
+                                      bg="rgba(255,255,255,0.8)"
+                                      color="red.500"
+                                      border="1px"
+                                      borderColor="red.300"
+                                      _hover={{ bg: "red.500", color: "white", borderColor: "red.500" }}
+                                      size="sm"
+                                      onClick={() => handleDeleteCategory(cat)}
+                                    />
+                                    <IconButton
+                                      aria-label="Apply discount"
+                                      icon={<FaPercentage />}
+                                      bg="rgba(255,255,255,0.8)"
+                                      color="green.600"
+                                      border="1px"
+                                      borderColor="green.300"
+                                      _hover={{ bg: "green.500", color: "white", borderColor: "green.500" }}
+                                      size="sm"
+                                      onClick={() => handleOpenCategoryDiscountModal(cat)}
+                                    />
+                                  </Flex>
+                                </Td>
                               </Tr>
-                            )}
-                          </Tbody>
-                        </Table>
-                      </Box>
+                            ))
+                          ) : (
+                            <Tr _hover={{ bg: "transparent" }}>
+                              <Td colSpan={5} textAlign="center" py="28px">
+                                <Text fontSize="sm" color="#6b6890">
+                                  {categories.length === 0
+                                    ? "No categories found. Click 'Add Category' to create one."
+                                    : categorySearch
+                                      ? "No categories match your search."
+                                      : "No categories available."}
+                                </Text>
+                              </Td>
+                            </Tr>
+                          )}
+                        </Tbody>
+                      </Table>
                     </Box>
 
                     {/* Pagination Controls */}
                     {filteredCategories.length > 0 && (
-                      <Box
-                        flexShrink={0}
-                        p="16px"
-                        borderTop="1px solid"
-                        borderColor={`${customColor}20`}
-                        bg="transparent"
-                      >
-                        <Flex
-                          justify="flex-end"
-                          align="center"
-                          gap={3}
-                        >
-                          {/* Page Info */}
-                          <Text fontSize="sm" color="gray.600" display={{ base: "none", sm: "block" }}>
+                      <Box p="16px" borderTop="1px solid" borderColor="rgba(124, 58, 237, 0.12)">
+                        <Flex justify="space-between" align="center" flexWrap="wrap" gap={3}>
+                          <Text fontSize="sm" color="#6b6890">
                             Showing {indexOfFirstItem + 1}-{Math.min(indexOfLastItem, filteredCategories.length)} of {filteredCategories.length} categories
                           </Text>
 
-                          {/* Pagination Controls */}
                           <Flex align="center" gap={2}>
                             <Button
                               size="sm"
+                              variant="outline"
                               onClick={handlePrevPage}
                               isDisabled={currentPage === 1}
                               leftIcon={<FaChevronLeft />}
-                              bg="white"
-                              color={customColor}
-                              border="1px"
-                              borderColor={customColor}
-                              _hover={{ bg: customColor, color: "white" }}
-                              _disabled={{
-                                opacity: 0.5,
-                                cursor: "not-allowed",
-                                bg: "gray.100",
-                                color: "gray.400",
-                                borderColor: "gray.300"
-                              }}
                             >
                               <Text display={{ base: "none", sm: "block" }}>Previous</Text>
                             </Button>
 
-                            {/* Page Number Display */}
                             <Flex
                               align="center"
                               gap={2}
-                              bg={`${customColor}10`}
+                              bg="#f5f0ff"
                               px={3}
                               py={1}
-                              borderRadius="6px"
-                              minW="80px"
+                              borderRadius="10px"
+                              minW="72px"
                               justify="center"
                             >
                               <Text fontSize="sm" fontWeight="bold" color={customColor}>
                                 {currentPage}
                               </Text>
-                              <Text fontSize="sm" color="gray.500">
-                                /
-                              </Text>
-                              <Text fontSize="sm" color="gray.600" fontWeight="medium">
+                              <Text fontSize="sm" color="#a29fc4">/</Text>
+                              <Text fontSize="sm" color="#6b6890" fontWeight="600">
                                 {totalCategoryPages}
                               </Text>
                             </Flex>
 
                             <Button
                               size="sm"
+                              variant="outline"
                               onClick={handleNextPage}
                               isDisabled={currentPage === totalCategoryPages}
                               rightIcon={<FaChevronRight />}
-                              bg="white"
-                              color={customColor}
-                              border="1px"
-                              borderColor={customColor}
-                              _hover={{ bg: customColor, color: "white" }}
-                              _disabled={{
-                                opacity: 0.5,
-                                cursor: "not-allowed",
-                                bg: "gray.100",
-                                color: "gray.400",
-                                borderColor: "gray.300"
-                              }}
                             >
                               <Text display={{ base: "none", sm: "block" }}>Next</Text>
                             </Button>
@@ -3186,130 +3031,103 @@ export default function ProductManagement() {
                 {/* Offers Table */}
                 {currentView === "offers" && (
                   <>
-                    <Box flex="1" display="flex" flexDirection="column" overflow="hidden">
-                      <Box flex="1" overflow="auto" css={globalScrollbarStyles}>
-                        <Table variant="simple" size={{ base: "sm", md: "md" }} bg="transparent" minW="1000px">
-                          <Thead>
-                            <Tr>
-                              <Th color="gray.100" bg={customColor} position="sticky" top={0} zIndex={10}>Code</Th>
-                              <Th color="gray.100" bg={customColor} position="sticky" top={0} zIndex={10}>Discount</Th>
-                              <Th color="gray.100" bg={customColor} position="sticky" top={0} zIndex={10}>Min Order</Th>
-                              <Th color="gray.100" bg={customColor} position="sticky" top={0} zIndex={10}>Type/Scoped</Th>
-                              <Th color="gray.100" bg={customColor} position="sticky" top={0} zIndex={10}>Usage / Limit</Th>
-                              <Th color="gray.100" bg={customColor} position="sticky" top={0} zIndex={10}>Expiry</Th>
-                              <Th color="gray.100" bg={customColor} position="sticky" top={0} zIndex={10}>Actions</Th>
-                            </Tr>
-                          </Thead>
-                          <Tbody>
-                            {currentOffers.length > 0 ? (
-                              currentOffers.map((off, idx) => (
-                                <Tr key={off._id || idx} _hover={{ bg: `${customColor}10` }}>
-                                  <Td fontWeight="bold" color={customColor}>{off.couponcode}</Td>
-                                  <Td>
-                                    <Badge colorScheme="green">
-                                      {off.discount_type === "percent" ? `${off.discount_value}%` : `₹${off.discount_value}`}
-                                    </Badge>
-                                  </Td>
-                                  <Td>₹{off.min_order_amount || 0}</Td>
-                                  <Td>
-                                    <VStack align="start" spacing={0}>
-                                      <Text fontSize="xs" color="gray.500">{off.product ? "Product" : off.category ? "Category" : "Global"}</Text>
-                                      <Text fontSize="sm" isTruncated maxW="150px">
-                                        {off.product?.name || (typeof off.product === 'string' ? off.product : '') ||
-                                          off.category?.name || (typeof off.category === 'string' ? off.category : '') ||
-                                          "All Products"}
-                                      </Text>
-                                    </VStack>
-                                  </Td>
-                                  <Td>{off.used_count || 0} / {off.usage_limit || "∞"}</Td>
-                                  <Td>
-                                    <Text color={new Date(off.expiry_date) < new Date() ? "red.500" : "inherit"}>
-                                      {new Date(off.expiry_date).toLocaleDateString()}
+                    <Box overflowX="auto" w="100%">
+                      <Table variant="simple" size={{ base: "sm", md: "md" }} bg="transparent" minW="860px">
+                        <Thead>
+                          <Tr>
+                            <Th>Code</Th>
+                            <Th>Discount</Th>
+                            <Th>Min Order</Th>
+                            <Th>Type / Scoped</Th>
+                            <Th>Usage / Limit</Th>
+                            <Th>Expiry</Th>
+                            <Th>Actions</Th>
+                          </Tr>
+                        </Thead>
+                        <Tbody>
+                          {currentOffers.length > 0 ? (
+                            currentOffers.map((off, idx) => (
+                              <Tr key={off._id || idx}>
+                                <Td fontWeight="bold" color={customColor}>{off.couponcode}</Td>
+                                <Td>
+                                  <Badge bg="#dcfce7" color="#166534">
+                                    {off.discount_type === "percent" ? `${off.discount_value}%` : `₹${off.discount_value}`}
+                                  </Badge>
+                                </Td>
+                                <Td>₹{off.min_order_amount || 0}</Td>
+                                <Td>
+                                  <VStack align="start" spacing={0}>
+                                    <Text fontSize="xs" color="#6b6890">{off.product ? "Product" : off.category ? "Category" : "Global"}</Text>
+                                    <Text fontSize="sm" isTruncated maxW="150px" color="#1e1b3a">
+                                      {off.product?.name || (typeof off.product === 'string' ? off.product : '') ||
+                                        off.category?.name || (typeof off.category === 'string' ? off.category : '') ||
+                                        "All Products"}
                                     </Text>
-                                  </Td>
-                                  <Td>
-                                    <Flex gap={2}>
-                                      <IconButton
-                                        aria-label="Edit offer"
-                                        icon={<FaEdit />}
-                                        bg="white"
-                                        color={customColor}
-                                        border="1px"
-                                        borderColor={customColor}
-                                        _hover={{ bg: customColor, color: "white" }}
-                                        size="sm"
-                                        onClick={() => handleEditOffer(off)}
-                                      />
-                                      <IconButton
-                                        aria-label="View offer"
-                                        icon={<FaEye />}
-                                        bg="white"
-                                        color="blue.500"
-                                        border="1px"
-                                        borderColor="blue.500"
-                                        _hover={{ bg: "blue.500", color: "white" }}
-                                        size="sm"
-                                        onClick={() => handleViewOffer(off)}
-                                      />
-                                      <IconButton
-                                        aria-label="Delete offer"
-                                        icon={<FaTrash />}
-                                        bg="white"
-                                        color="red.500"
-                                        border="1px"
-                                        borderColor="red.500"
-                                        _hover={{ bg: "red.500", color: "white" }}
-                                        size="sm"
-                                        onClick={() => handleDeleteOffer(off)}
-                                      />
-                                    </Flex>
-                                  </Td>
-                                </Tr>
-                              ))
-                            ) : (
-                              <Tr><Td colSpan={7} textAlign="center">No offers found.</Td></Tr>
-                            )}
-                          </Tbody>
-                        </Table>
-                      </Box>
+                                  </VStack>
+                                </Td>
+                                <Td>{off.used_count || 0} / {off.usage_limit || "∞"}</Td>
+                                <Td>
+                                  <Text color={new Date(off.expiry_date) < new Date() ? "red.500" : "#1e1b3a"}>
+                                    {new Date(off.expiry_date).toLocaleDateString()}
+                                  </Text>
+                                </Td>
+                                <Td>
+                                  <Flex gap={2}>
+                                    <IconButton
+                                      aria-label="Edit offer"
+                                      icon={<FaEdit />}
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => handleEditOffer(off)}
+                                    />
+                                    <IconButton
+                                      aria-label="View offer"
+                                      icon={<FaEye />}
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => handleViewOffer(off)}
+                                    />
+                                    <IconButton
+                                      aria-label="Delete offer"
+                                      icon={<FaTrash />}
+                                      bg="rgba(255,255,255,0.8)"
+                                      color="red.500"
+                                      border="1px"
+                                      borderColor="red.300"
+                                      _hover={{ bg: "red.500", color: "white", borderColor: "red.500" }}
+                                      size="sm"
+                                      onClick={() => handleDeleteOffer(off)}
+                                    />
+                                  </Flex>
+                                </Td>
+                              </Tr>
+                            ))
+                          ) : (
+                            <Tr _hover={{ bg: "transparent" }}>
+                              <Td colSpan={7} textAlign="center" py="28px" color="#6b6890">
+                                No offers found.
+                              </Td>
+                            </Tr>
+                          )}
+                        </Tbody>
+                      </Table>
                     </Box>
 
                     {/* Offer Pagination Controls */}
                     {filteredOffers.length > 0 && (
-                      <Box
-                        flexShrink={0}
-                        p="16px"
-                        borderTop="1px solid"
-                        borderColor={`${customColor}20`}
-                        bg="transparent"
-                      >
-                        <Flex
-                          justify="flex-end"
-                          align="center"
-                          gap={3}
-                        >
-                          <Text fontSize="sm" color="gray.600" display={{ base: "none", sm: "block" }}>
+                      <Box p="16px" borderTop="1px solid" borderColor="rgba(124, 58, 237, 0.12)">
+                        <Flex justify="space-between" align="center" flexWrap="wrap" gap={3}>
+                          <Text fontSize="sm" color="#6b6890">
                             Showing {indexOfFirstItem + 1}-{Math.min(indexOfLastItem, filteredOffers.length)} of {filteredOffers.length} offers
                           </Text>
 
                           <Flex align="center" gap={2}>
                             <Button
                               size="sm"
+                              variant="outline"
                               onClick={handlePrevPage}
                               isDisabled={currentPage === 1}
                               leftIcon={<FaChevronLeft />}
-                              bg="white"
-                              color={customColor}
-                              border="1px"
-                              borderColor={customColor}
-                              _hover={{ bg: customColor, color: "white" }}
-                              _disabled={{
-                                opacity: 0.5,
-                                cursor: "not-allowed",
-                                bg: "gray.100",
-                                color: "gray.400",
-                                borderColor: "gray.300"
-                              }}
                             >
                               <Text display={{ base: "none", sm: "block" }}>Previous</Text>
                             </Button>
@@ -3317,39 +3135,28 @@ export default function ProductManagement() {
                             <Flex
                               align="center"
                               gap={2}
-                              bg={`${customColor}10`}
+                              bg="#f5f0ff"
                               px={3}
                               py={1}
-                              borderRadius="6px"
-                              minW="80px"
+                              borderRadius="10px"
+                              minW="72px"
                               justify="center"
                             >
                               <Text fontSize="sm" fontWeight="bold" color={customColor}>
                                 {currentPage}
                               </Text>
-                              <Text fontSize="sm" color="gray.500"> / </Text>
-                              <Text fontSize="sm" color="gray.600" fontWeight="medium">
+                              <Text fontSize="sm" color="#a29fc4"> / </Text>
+                              <Text fontSize="sm" color="#6b6890" fontWeight="600">
                                 {totalOfferPages}
                               </Text>
                             </Flex>
 
                             <Button
                               size="sm"
+                              variant="outline"
                               onClick={handleNextPage}
                               isDisabled={currentPage === totalOfferPages}
                               rightIcon={<FaChevronRight />}
-                              bg="white"
-                              color={customColor}
-                              border="1px"
-                              borderColor={customColor}
-                              _hover={{ bg: customColor, color: "white" }}
-                              _disabled={{
-                                opacity: 0.5,
-                                cursor: "not-allowed",
-                                bg: "gray.100",
-                                color: "gray.400",
-                                borderColor: "gray.300"
-                              }}
                             >
                               <Text display={{ base: "none", sm: "block" }}>Next</Text>
                             </Button>
@@ -3363,293 +3170,243 @@ export default function ProductManagement() {
                 {/* Products Table */}
                 {currentView === "products" && (
                   <>
-                    {/* Table Container */}
-                    <Box
-                      flex="1"
-                      display="flex"
-                      flexDirection="column"
-                      overflow="hidden"
-                    >
-                      {/* Scrollable Table Area */}
-                      <Box
-                        flex="1"
-                        overflow="auto"
-                        css={globalScrollbarStyles}
-                      >
-                        <Table variant="simple" size={{ base: "sm", md: "md" }} bg="transparent" minW={{ base: "1000px", lg: "100%" }}>
-                          {/* Fixed Header */}
-                          <Thead>
-                            <Tr>
-                              <Th
-                                color="gray.100"
-                                borderColor={`${customColor}30`}
-                                position="sticky"
-                                top={0}
-                                bg={`${customColor}`}
-                                zIndex={10}
-                                fontWeight="bold"
-                                fontSize="sm"
-                                py={3}
-                                borderBottom="2px solid"
-                                borderBottomColor={`${customColor}50`}
-                              >
-                                #
-                              </Th>
-                              <Th
-                                color="gray.100"
-                                borderColor={`${customColor}30`}
-                                position="sticky"
-                                top={0}
-                                bg={`${customColor}`}
-                                zIndex={10}
-                                fontWeight="bold"
-                                fontSize="sm"
-                                py={3}
-                                borderBottom="2px solid"
-                                borderBottomColor={`${customColor}50`}
-                              >
-                                Name
-                              </Th>
-                              <Th
-                                color="gray.100"
-                                borderColor={`${customColor}30`}
-                                position="sticky"
-                                top={0}
-                                bg={`${customColor}`}
-                                zIndex={10}
-                                fontWeight="bold"
-                                fontSize="sm"
-                                py={3}
-                                borderBottom="2px solid"
-                                borderBottomColor={`${customColor}50`}
-                              >
-                                Category
-                              </Th>
-                              <Th
-                                color="gray.100"
-                                borderColor={`${customColor}30`}
-                                position="sticky"
-                                top={0}
-                                bg={`${customColor}`}
-                                zIndex={10}
-                                fontWeight="bold"
-                                fontSize="sm"
-                                py={3}
-                                borderBottom="2px solid"
-                                borderBottomColor={`${customColor}50`}
-                              >
-                                Price Range
-                              </Th>
+                    <Box overflowX="auto" w="100%">
+                      <Table variant="simple" size={{ base: "sm", md: "md" }} bg="transparent" minW="960px">
+                        <Thead>
+                          <Tr>
+                            <Th>#</Th>
+                            <Th>Name</Th>
+                            <Th>Category</Th>
+                            <Th>Color</Th>
+                            <Th>Size</Th>
+                            <Th>Price Range</Th>
+                            <Th>Available Stock</Th>
+                            <Th>Actions</Th>
+                          </Tr>
+                        </Thead>
 
-                              <Th
-                                color="gray.100"
-                                borderColor={`${customColor}30`}
-                                position="sticky"
-                                top={0}
-                                bg={`${customColor}`}
-                                zIndex={10}
-                                fontWeight="bold"
-                                fontSize="sm"
-                                py={3}
-                                borderBottom="2px solid"
-                                borderBottomColor={`${customColor}50`}
-                              >
-                                Actions
-                              </Th>
-                            </Tr>
-                          </Thead>
+                        <Tbody bg="transparent">
+                          {currentProducts.length > 0 ? (
+                            currentProducts.map((prod, idx) => {
+                              const prices = prod.variants?.map(v => v.price || 0) || [];
+                              const minPrice = prices.length > 0 ? Math.min(...prices) : 0;
+                              const maxPrice = prices.length > 0 ? Math.max(...prices) : 0;
+                              const priceRange = minPrice === maxPrice ?
+                                `₹${minPrice}` :
+                                `₹${minPrice} - ₹${maxPrice}`;
 
-                          {/* Scrollable Body */}
-                          <Tbody bg="transparent">
-                            {currentProducts.length > 0 ? (
-                              currentProducts.map((prod, idx) => {
-                                const availableStock = calculateAvailableStock(prod);
-                                const totalStock = prod.variants?.reduce((sum, variant) => sum + (variant.stock || 0), 0) || 0;
-                                const prices = prod.variants?.map(v => v.price || 0) || [];
-                                const minPrice = prices.length > 0 ? Math.min(...prices) : 0;
-                                const maxPrice = prices.length > 0 ? Math.max(...prices) : 0;
-                                const priceRange = minPrice === maxPrice ?
-                                  `₹${minPrice}` :
-                                  `₹${minPrice} - ₹${maxPrice}`;
+                              const uniqueColors = [];
+                              const seenColorKeys = new Set();
+                              (prod.variants || []).forEach((v) => {
+                                const mainColorObj = resolveMainColorObj(v);
+                                const label = (getVariantDisplayColor(v) || mainColorObj?.name || "").trim();
+                                const key = label.toLowerCase();
+                                if (label && !seenColorKeys.has(key)) {
+                                  seenColorKeys.add(key);
+                                  uniqueColors.push({
+                                    label,
+                                    hex: mainColorObj?.hex || getColorHex(mainColorObj?._id || label),
+                                  });
+                                }
+                              });
 
-                                return (
-                                  <Tr
-                                    key={prod._id || idx}
-                                    bg="transparent"
-                                    _hover={{ bg: `${customColor}10` }}
-                                    borderBottom="1px"
-                                    borderColor={`${customColor}20`}
-                                    height="60px"
-                                  >
-                                    <Td borderColor={`${customColor}20`} fontSize="sm" py={3}>
-                                      {indexOfFirstItem + idx + 1}
-                                    </Td>
-                                    <Td borderColor={`${customColor}20`} fontWeight="medium" fontSize="sm" py={3}>
-                                      <Text noOfLines={1} maxW="150px">
-                                        {prod.name}
-                                      </Text>
-                                    </Td>
-                                    <Td borderColor={`${customColor}20`} fontSize="sm" py={3}>
-                                      <Text noOfLines={1} maxW="120px">
-                                        {prod.category?.name ||
-                                          categories.find(c => c._id === prod.category)?.name ||
-                                          "N/A"}
-                                      </Text>
-                                    </Td>
-                                    <Td borderColor={`${customColor}20`} fontSize="sm" py={3}>
-                                      {priceRange}
-                                    </Td>
+                              const uniqueSizes = Array.from(
+                                new Set((prod.variants || []).flatMap((v) => getVariantSizes(v.size)))
+                              );
 
-                                    <Td borderColor={`${customColor}20`} fontSize="sm" py={3}>
-                                      <Flex gap={2}>
-                                        <IconButton
-                                          aria-label="View product"
-                                          icon={<FaEye />}
-                                          bg="white"
-                                          color="blue.500"
-                                          border="1px"
-                                          borderColor="blue.500"
-                                          _hover={{ bg: "blue.500", color: "white" }}
-                                          size="sm"
-                                          onClick={() => handleViewProduct(prod)}
-                                        />
-                                        <IconButton
-                                          aria-label="Edit product"
-                                          icon={<FaEdit />}
-                                          bg="white"
-                                          color={customColor}
-                                          border="1px"
-                                          borderColor={customColor}
-                                          _hover={{ bg: customColor, color: "white" }}
-                                          size="sm"
-                                          onClick={() => handleEditProduct(prod)}
-                                        />
-                                        <IconButton
-                                          aria-label="Delete product"
-                                          icon={<FaTrash />}
-                                          bg="white"
-                                          color="red.500"
-                                          border="1px"
-                                          borderColor="red.500"
-                                          _hover={{ bg: "red.500", color: "white" }}
-                                          size="sm"
-                                          onClick={() => handleDeleteProduct(prod)}
-                                        />
-                                        <IconButton
-                                          aria-label="Apply discount"
-                                          icon={<FaPercentage />}
-                                          bg="white"
-                                          color="green.500"
-                                          border="1px"
-                                          borderColor="green.500"
-                                          _hover={{ bg: "green.500", color: "white" }}
-                                          size="sm"
-                                          onClick={() => handleOpenDiscountModal(prod)}
-                                        />
+                              return (
+                                <Tr key={prod._id || idx} height="60px">
+                                  <Td fontSize="sm" color="#6b6890">
+                                    {indexOfFirstItem + idx + 1}
+                                  </Td>
+                                  <Td fontWeight="600" fontSize="sm" color="#1e1b3a">
+                                    <Text noOfLines={1} maxW="180px">
+                                      {prod.name}
+                                    </Text>
+                                  </Td>
+                                  <Td fontSize="sm">
+                                    <Badge bg="#f5f0ff" color="#5b21b6" noOfLines={1} maxW="140px">
+                                      {prod.category?.name ||
+                                        categories.find(c => c._id === prod.category)?.name ||
+                                        "N/A"}
+                                    </Badge>
+                                  </Td>
+                                  <Td fontSize="sm">
+                                    {uniqueColors.length > 0 ? (
+                                      <Flex wrap="wrap" gap={1.5} maxW="190px" align="center">
+                                        {uniqueColors.slice(0, 3).map((c) => (
+                                          <Flex
+                                            key={c.label}
+                                            align="center"
+                                            gap={1.5}
+                                            bg="rgba(255,255,255,0.75)"
+                                            border="1px solid rgba(124,58,237,0.14)"
+                                            borderRadius="full"
+                                            px={2}
+                                            py={0.5}
+                                          >
+                                            <Box
+                                              w="8px"
+                                              h="8px"
+                                              borderRadius="full"
+                                              bg={c.hex || "#a29fc4"}
+                                              border="1px solid rgba(30,27,58,0.2)"
+                                              flexShrink={0}
+                                            />
+                                            <Text fontSize="xs" color="#1e1b3a" fontWeight="500" noOfLines={1}>
+                                              {c.label}
+                                            </Text>
+                                          </Flex>
+                                        ))}
+                                        {uniqueColors.length > 3 && (
+                                          <Badge bg="#f5f0ff" color="#5b21b6" borderRadius="full" fontSize="11px" px={2} py={0.5}>
+                                            +{uniqueColors.length - 3}
+                                          </Badge>
+                                        )}
                                       </Flex>
-                                    </Td>
-                                  </Tr>
-                                );
-                              })
-                            ) : (
-                              <Tr>
-                                <Td colSpan={6} textAlign="center" py={6}>
-                                  <Text fontSize="sm">
-                                    {products.length === 0
-                                      ? "No products found. Click 'Add Product' to create one."
-                                      : productSearch
-                                        ? "No products match your search."
-                                        : "No products available."}
-                                  </Text>
-                                </Td>
-                              </Tr>
-                            )}
-                          </Tbody>
-                        </Table>
-                      </Box>
+                                    ) : (
+                                      <Text fontSize="xs" color="#a29fc4">—</Text>
+                                    )}
+                                  </Td>
+                                  <Td fontSize="sm">
+                                    {uniqueSizes.length > 0 ? (
+                                      <Flex wrap="wrap" gap={1} maxW="160px" align="center">
+                                        {uniqueSizes.slice(0, 4).map((sz) => (
+                                          <Badge
+                                            key={sz}
+                                            bg="#f5f0ff"
+                                            color="#5b21b6"
+                                            border="1px solid rgba(124,58,237,0.14)"
+                                            borderRadius="full"
+                                            fontSize="11px"
+                                            fontWeight="600"
+                                            px={2}
+                                            py={0.5}
+                                          >
+                                            {sz}
+                                          </Badge>
+                                        ))}
+                                        {uniqueSizes.length > 4 && (
+                                          <Badge bg="#f5f0ff" color="#5b21b6" borderRadius="full" fontSize="11px" px={2} py={0.5}>
+                                            +{uniqueSizes.length - 4}
+                                          </Badge>
+                                        )}
+                                      </Flex>
+                                    ) : (
+                                      <Text fontSize="xs" color="#a29fc4">—</Text>
+                                    )}
+                                  </Td>
+                                  <Td fontSize="sm" fontWeight="600" color="#1e1b3a">
+                                    {priceRange}
+                                  </Td>
+                                  <Td fontSize="sm">
+                                    <StockStatusBadge product={prod} />
+                                  </Td>
+
+                                  <Td fontSize="sm">
+                                    <Flex gap={2}>
+                                      <IconButton
+                                        aria-label="View product"
+                                        icon={<FaEye />}
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => handleViewProduct(prod)}
+                                      />
+                                      <IconButton
+                                        aria-label="Edit product"
+                                        icon={<FaEdit />}
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => handleEditProduct(prod)}
+                                      />
+                                      <IconButton
+                                        aria-label="Delete product"
+                                        icon={<FaTrash />}
+                                        bg="rgba(255,255,255,0.8)"
+                                        color="red.500"
+                                        border="1px"
+                                        borderColor="red.300"
+                                        _hover={{ bg: "red.500", color: "white", borderColor: "red.500" }}
+                                        size="sm"
+                                        onClick={() => handleDeleteProduct(prod)}
+                                      />
+                                      <IconButton
+                                        aria-label="Apply discount"
+                                        icon={<FaPercentage />}
+                                        bg="rgba(255,255,255,0.8)"
+                                        color="green.600"
+                                        border="1px"
+                                        borderColor="green.300"
+                                        _hover={{ bg: "green.500", color: "white", borderColor: "green.500" }}
+                                        size="sm"
+                                        onClick={() => handleOpenDiscountModal(prod)}
+                                      />
+                                    </Flex>
+                                  </Td>
+                                </Tr>
+                              );
+                            })
+                          ) : (
+                            <Tr _hover={{ bg: "transparent" }}>
+                              <Td colSpan={8} textAlign="center" py="28px">
+                                <Text fontSize="sm" color="#6b6890">
+                                  {products.length === 0
+                                    ? "No products found. Click 'Add Product' to create one."
+                                    : productSearch
+                                      ? "No products match your search."
+                                      : "No products available."}
+                                </Text>
+                              </Td>
+                            </Tr>
+                          )}
+                        </Tbody>
+                      </Table>
                     </Box>
 
                     {/* Pagination Controls */}
                     {filteredProducts.length > 0 && (
-                      <Box
-                        flexShrink={0}
-                        p="16px"
-                        borderTop="1px solid"
-                        borderColor={`${customColor}20`}
-                        bg="transparent"
-                      >
-                        <Flex
-                          justify="flex-end"
-                          align="center"
-                          gap={3}
-                        >
-                          {/* Page Info */}
-                          <Text fontSize="sm" color="gray.600" display={{ base: "none", sm: "block" }}>
+                      <Box p="16px" borderTop="1px solid" borderColor="rgba(124, 58, 237, 0.12)">
+                        <Flex justify="space-between" align="center" flexWrap="wrap" gap={3}>
+                          <Text fontSize="sm" color="#6b6890">
                             Showing {indexOfFirstItem + 1}-{Math.min(indexOfLastItem, filteredProducts.length)} of {filteredProducts.length} products
                           </Text>
 
-                          {/* Pagination Controls */}
                           <Flex align="center" gap={2}>
                             <Button
                               size="sm"
+                              variant="outline"
                               onClick={handlePrevPage}
                               isDisabled={currentPage === 1}
                               leftIcon={<FaChevronLeft />}
-                              bg="white"
-                              color={customColor}
-                              border="1px"
-                              borderColor={customColor}
-                              _hover={{ bg: customColor, color: "white" }}
-                              _disabled={{
-                                opacity: 0.5,
-                                cursor: "not-allowed",
-                                bg: "gray.100",
-                                color: "gray.400",
-                                borderColor: "gray.300"
-                              }}
                             >
                               <Text display={{ base: "none", sm: "block" }}>Previous</Text>
                             </Button>
 
-                            {/* Page Number Display */}
                             <Flex
                               align="center"
                               gap={2}
-                              bg={`${customColor}10`}
+                              bg="#f5f0ff"
                               px={3}
                               py={1}
-                              borderRadius="6px"
-                              minW="80px"
+                              borderRadius="10px"
+                              minW="72px"
                               justify="center"
                             >
                               <Text fontSize="sm" fontWeight="bold" color={customColor}>
                                 {currentPage}
                               </Text>
-                              <Text fontSize="sm" color="gray.500">
-                                /
-                              </Text>
-                              <Text fontSize="sm" color="gray.600" fontWeight="medium">
+                              <Text fontSize="sm" color="#a29fc4">/</Text>
+                              <Text fontSize="sm" color="#6b6890" fontWeight="600">
                                 {totalProductPages}
                               </Text>
                             </Flex>
 
                             <Button
                               size="sm"
+                              variant="outline"
                               onClick={handleNextPage}
                               isDisabled={currentPage === totalProductPages}
                               rightIcon={<FaChevronRight />}
-                              bg="white"
-                              color={customColor}
-                              border="1px"
-                              borderColor={customColor}
-                              _hover={{ bg: customColor, color: "white" }}
-                              _disabled={{
-                                opacity: 0.5,
-                                cursor: "not-allowed",
-                                bg: "gray.100",
-                                color: "gray.400",
-                                borderColor: "gray.300"
-                              }}
                             >
                               <Text display={{ base: "none", sm: "block" }}>Next</Text>
                             </Button>
@@ -3662,71 +3419,51 @@ export default function ProductManagement() {
 
                 {/* Stock Analysis View */}
                 {currentView === "stockAnalysis" && (
-                  <Box
-                    flex="1"
-                    display="flex"
-                    flexDirection="column"
-                    overflow="auto"
-                    css={globalScrollbarStyles}
-                    p={4}
-                  >
-                    {/* Available vs Total Stock Chart */}
-                    <Card bg="white" shadow="sm" p={4} mb={6}>
-                      <Text fontWeight="bold" color="gray.700" mb={4}>
-                        Available vs Total Stock (Top 10 Products)
-                      </Text>
-                      {products.length > 0 ? (
-                        stockChartData && (
-                          <ReactApexChart
-                            options={stockChartData.options}
-                            series={stockChartData.series}
-                            type="line"
-                            height={350}
-                          />
-                        )
-                      ) : (
-                        <Center py={10}>
-                          <Text fontSize="md" color="gray.500">
-                            No products available to display stock analysis
-                          </Text>
-                        </Center>
-                      )}
-                    </Card>
+                  <Box p={{ base: 3, md: 5 }}>
+                    <Text fontWeight="bold" color="#1e1b3a" mb={4}>
+                      Available vs Total Stock (Top 10 Products)
+                    </Text>
+                    {products.length > 0 ? (
+                      stockChartData && (
+                        <ReactApexChart
+                          options={stockChartData.options}
+                          series={stockChartData.series}
+                          type="line"
+                          height={350}
+                        />
+                      )
+                    ) : (
+                      <Center py={10}>
+                        <Text fontSize="md" color="#6b6890">
+                          No products available to display stock analysis
+                        </Text>
+                      </Center>
+                    )}
                   </Box>
                 )}
 
                 {/* Stock Alerts View */}
                 {currentView === "stockAlerts" && (
-                  <Box
-                    flex="1"
-                    display="flex"
-                    flexDirection="column"
-                    overflow="auto"
-                    css={globalScrollbarStyles}
-                    p={4}
-                  >
-                    {/* Stock Alerts Chart */}
-                    <Card bg="white" shadow="sm" p={4} mb={6}>
-                      <Text fontWeight="bold" color="gray.700" mb={4}>
-                        Stock Alerts - Low and Out of Stock Products
-                      </Text>
-                      {products.length > 0 ? (
-                        stockAlertChartData && (
-                          <ReactApexChart
-                            options={stockAlertChartData.options}
-                            series={stockAlertChartData.series}
-                            type="line"
-                            height={350}
-                          />
-                        )
-                      ) : (
-                        <Center py={10}>
-                          <Text fontSize="md" color="gray.500">
-                            No products available to display stock alerts
-                          </Text>
-                        </Center>
-                      )}
-                    </Card>
+                  <Box p={{ base: 3, md: 5 }}>
+                    <Text fontWeight="bold" color="#1e1b3a" mb={4}>
+                      Stock Alerts - Low and Out of Stock Products
+                    </Text>
+                    {products.length > 0 ? (
+                      stockAlertChartData && (
+                        <ReactApexChart
+                          options={stockAlertChartData.options}
+                          series={stockAlertChartData.series}
+                          type="line"
+                          height={350}
+                        />
+                      )
+                    ) : (
+                      <Center py={10}>
+                        <Text fontSize="md" color="#6b6890">
+                          No products available to display stock alerts
+                        </Text>
+                      </Center>
+                    )}
                   </Box>
                 )}
               </Box>
@@ -3746,6 +3483,21 @@ export default function ProductManagement() {
           <ModalBody>
             {viewModalType === "category" && selectedCategory && (
               <SimpleGrid columns={1} spacing={4}>
+                {selectedCategory.image ? (
+                  <Box>
+                    <Text fontWeight="bold" color="gray.600" fontSize="sm">Image:</Text>
+                    <Image
+                      src={selectedCategory.image}
+                      alt={selectedCategory.name}
+                      boxSize="120px"
+                      objectFit="cover"
+                      borderRadius="md"
+                      mt={2}
+                      border="1px solid"
+                      borderColor="gray.200"
+                    />
+                  </Box>
+                ) : null}
                 <Box>
                   <Text fontWeight="bold" color="gray.600" fontSize="sm">Name:</Text>
                   <Text fontSize="md" mt={1}>{selectedCategory.name}</Text>
@@ -3765,7 +3517,7 @@ export default function ProductManagement() {
 
             {viewModalType === "product" && selectedProduct && (
               <Box
-                bg={useColorModeValue("white", "gray.800")}
+                bg={modalCardBg}
                 borderRadius="xl"
                 boxShadow="lg"
                 p={5}
@@ -3774,7 +3526,7 @@ export default function ProductManagement() {
                 mx="auto"
               >
                 {/* Square Layout with Image and Details Side by Side */}
-                <Flex gap={4} mb={4}>
+                <Flex gap={4} mb={4} direction={{ base: "column", sm: "row" }}>
                   {/* Left Side - Image */}
                   <Box
                     w="140px"
@@ -3841,12 +3593,15 @@ export default function ProductManagement() {
                           border="1px"
                           borderColor="gray.200"
                           borderRadius="md"
-                          bg={useColorModeValue("gray.50", "gray.700")}
+                          bg={modalSubCardBg}
                         >
                           <Grid templateColumns="1fr 1fr" gap={2}>
                             <Box>
                               <Text fontSize="xs" color="gray.500">Color</Text>
-                              <Text fontSize="sm" fontWeight="medium">{variant.color || "N/A"}</Text>
+                              <Text fontSize="sm" fontWeight="medium">
+                                {getVariantDisplayColor(variant) || "N/A"}
+                                {resolveMainColorObj(variant)?.name ? ` (${resolveMainColorObj(variant).name})` : ""}
+                              </Text>
                             </Box>
                             <Box>
                               <Text fontSize="xs" color="gray.500">Size</Text>
@@ -3881,21 +3636,21 @@ export default function ProductManagement() {
                 <Box mb={4}>
                   <Text fontWeight="bold" color="gray.500" fontSize="sm" mb={2}>Stock Information</Text>
                   <SimpleGrid columns={2} spacing={3}>
-                    <Box textAlign="center" bg={useColorModeValue("gray.50", "gray.700")} p={2} borderRadius="md">
+                    <Box textAlign="center" bg={modalSubCardBg} p={2} borderRadius="md">
                       <Text fontSize="xs" color="gray.500">Total Stock</Text>
                       <Text fontSize="lg" fontWeight="bold">
                         {selectedProduct.variants?.reduce((sum, variant) => sum + (variant.stock || 0), 0) || 0}
                       </Text>
                     </Box>
 
-                    <Box textAlign="center" bg={useColorModeValue("gray.50", "gray.700")} p={2} borderRadius="md">
+                    <Box textAlign="center" bg={modalSubCardBg} p={2} borderRadius="md">
                       <Text fontSize="xs" color="gray.500">Available</Text>
                       <Text fontSize="lg" fontWeight="bold" color="green.600">
                         {calculateAvailableStock(selectedProduct)}
                       </Text>
                     </Box>
 
-                    <Box textAlign="center" bg={useColorModeValue("gray.50", "gray.700")} p={2} borderRadius="md" colSpan={2}>
+                    <Box textAlign="center" bg={modalSubCardBg} p={2} borderRadius="md" colSpan={2}>
                       <Text fontSize="xs" color="gray.500">Status</Text>
                       <Box mt={1}>
                         <StockStatusBadge product={selectedProduct} />
@@ -3928,7 +3683,7 @@ export default function ProductManagement() {
                 {selectedProduct.images && selectedProduct.images.length > 0 && (
                   <Box>
                     <Text fontWeight="bold" color="gray.500" fontSize="sm" mb={2}>Images</Text>
-                    <SimpleGrid columns={4} spacing={2}>
+                    <SimpleGrid columns={{ base: 2, sm: 4 }} spacing={2}>
                       {selectedProduct.images.map((img, index) => (
                         <Box
                           key={img.public_id || index}
@@ -3954,7 +3709,7 @@ export default function ProductManagement() {
           </ModalBody>
           <ModalFooter>
             <Button
-              colorScheme="blue"
+              variant="primary"
               onClick={closeModal}
               size="sm"
             >
@@ -4049,7 +3804,7 @@ export default function ProductManagement() {
               </Text>
             </Box>
 
-            <SimpleGrid columns={2} spacing={4}>
+            <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
               <FormControl isRequired>
                 <FormLabel fontSize="sm">Coupon Code</FormLabel>
                 <Input
@@ -4141,27 +3896,27 @@ export default function ProductManagement() {
       </Modal>
 
       {/* View Offer Modal */}
-      <Modal isOpen={isViewOfferModalOpen} onClose={() => setIsViewOfferModalOpen(false)} size="lg">
+      <Modal isOpen={isViewOfferModalOpen} onClose={() => setIsViewOfferModalOpen(false)} size="lg" scrollBehavior="inside">
         <ModalOverlay />
-        <ModalContent borderRadius="xl" overflow="hidden">
-          <ModalHeader bg={customColor} color="white">
+        <ModalContent borderRadius="20px" overflow="hidden">
+          <ModalHeader bg="linear-gradient(120deg, #6d28d9, #8b5cf6 55%, #c084fc)" color="white">
             <Flex align="center" gap={2}>
               <Icon as={FaPercentage} />
               <Text>Offer Details: {viewOffer?.couponcode}</Text>
             </Flex>
           </ModalHeader>
           <ModalCloseButton color="white" />
-          <ModalBody p={6}>
+          <ModalBody p={{ base: 4, md: 6 }}>
             {viewOffer && (
               <VStack align="stretch" spacing={6}>
                 {/* Scope Information */}
-                <Box p={4} borderRadius="lg" bg="purple.50" border="1px" borderColor="purple.100">
-                  <SimpleGrid columns={2} spacing={4}>
+                <Box p={4} borderRadius="14px" bg="#f5f0ff" border="1px" borderColor="rgba(124, 58, 237, 0.16)">
+                  <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={4}>
                     <Box>
                       <Text fontWeight="bold" color="purple.700" fontSize="xs" textTransform="uppercase">Offer Code</Text>
                       <Text fontSize="xl" fontWeight="black" color={customColor}>{viewOffer.couponcode}</Text>
                     </Box>
-                    <Box textAlign="right">
+                    <Box textAlign={{ base: "left", sm: "right" }}>
                       <Text fontWeight="bold" color="purple.700" fontSize="xs" textTransform="uppercase">Status</Text>
                       <Badge
                         colorScheme={new Date(viewOffer.expiry_date) < new Date() ? "red" : "green"}
@@ -4176,8 +3931,8 @@ export default function ProductManagement() {
                 {/* Scope Selection */}
                 <Box>
                   <Text fontWeight="bold" color="gray.600" fontSize="sm" mb={2}>Scope of Offer</Text>
-                  <Flex gap={3} align="center">
-                    <Badge colorScheme="blue" p={2} borderRadius="md" variant="subtle">
+                  <Flex gap={3} align="center" flexWrap="wrap">
+                    <Badge bg="#f5f0ff" color="#5b21b6" p={2} borderRadius="full" variant="subtle">
                       {viewOffer.product ? "SPECIFIC PRODUCT" : viewOffer.category ? "CATEGORY WIDE" : "STORE WIDE"}
                     </Badge>
                     <Text fontWeight="medium" isTruncated>
@@ -4206,33 +3961,36 @@ export default function ProductManagement() {
                             <Box
                               key={vIdx}
                               p={4}
-                              borderRadius="lg"
+                              borderRadius="14px"
                               border="1px"
-                              borderColor="gray.100"
-                              bg="gray.50"
+                              borderColor="rgba(124, 58, 237, 0.12)"
+                              bg="rgba(255, 255, 255, 0.72)"
                               _hover={{ shadow: "sm", bg: "white", borderColor: customColor }}
                               transition="all 0.2s"
                             >
-                              <Flex justify="space-between" align="center" mb={2}>
+                              <Flex justify="space-between" align="center" mb={2} flexWrap="wrap" gap={2}>
                                 <HStack>
-                                  <Badge colorScheme="purple" variant="solid">{variant.color || "Default"}</Badge>
+                                  <Badge colorScheme="purple" variant="solid">
+                                    {getVariantDisplayColor(variant) || "Default"}
+                                    {resolveMainColorObj(variant)?.name ? ` · ${resolveMainColorObj(variant).name}` : ""}
+                                  </Badge>
                                   <Badge colorScheme="gray">{getVariantSizes(variant.size).join(", ") || "Standard"}</Badge>
                                 </HStack>
                                 <Text fontSize="xs" color="gray.400">SKU: {variant.sku || "N/A"}</Text>
                               </Flex>
 
-                              <SimpleGrid columns={3} spacing={4}>
+                              <SimpleGrid columns={{ base: 1, sm: 3 }} spacing={4}>
                                 <VStack align="start" spacing={0}>
                                   <Text fontSize="xs" color="gray.500">Original Price</Text>
                                   <Text fontWeight="bold" color="gray.700" textDecoration="line-through">₹{originalPrice.toLocaleString()}</Text>
                                 </VStack>
 
-                                <VStack align="center" spacing={0}>
+                                <VStack align={{ base: "start", sm: "center" }} spacing={0}>
                                   <Text fontSize="xs" color="gray.500">Discount ({viewOffer.discount_type === 'percent' ? `${viewOffer.discount_value}%` : `₹${viewOffer.discount_value}`})</Text>
                                   <Text fontWeight="bold" color="red.500">-{discountAmount.toLocaleString()}</Text>
                                 </VStack>
 
-                                <VStack align="end" spacing={0} bg="green.50" p={2} borderRadius="md" border="1px dashed" borderColor="green.200">
+                                <VStack align={{ base: "start", sm: "end" }} spacing={0} bg="green.50" p={2} borderRadius="md" border="1px dashed" borderColor="green.200">
                                   <Text fontSize="xs" color="green.600" fontWeight="bold">Offer Price</Text>
                                   <Text fontWeight="black" color="green.700" fontSize="lg">₹{discountedPrice.toLocaleString()}</Text>
                                 </VStack>
@@ -4253,13 +4011,13 @@ export default function ProductManagement() {
                     <Text fontWeight="bold" color="gray.600" fontSize="sm" mb={3}>Category Products & Discount Calculations</Text>
                     <VStack align="stretch" spacing={4} maxH="350px" overflowY="auto" pr={2} css={{
                       '&::-webkit-scrollbar': { width: '4px' },
-                      '&::-webkit-scrollbar-track': { background: '#f1f1f1' },
-                      '&::-webkit-scrollbar-thumb': { background: '#7b2cbf', borderRadius: '10px' },
+                      '&::-webkit-scrollbar-track': { background: '#f5f0ff' },
+                      '&::-webkit-scrollbar-thumb': { background: '#7c3aed', borderRadius: '10px' },
                     }}>
                       {products
                         .filter(p => p.category?._id === (viewOffer.category?._id || viewOffer.category) || p.category === (viewOffer.category?._id || viewOffer.category))
                         .map((product, pIdx) => (
-                          <Box key={pIdx} p={4} borderRadius="lg" border="1px" borderColor="gray.100" bg="gray.50" _hover={{ shadow: "sm", bg: "white", borderColor: '#7b2cbf' }} transition="all 0.2s">
+                          <Box key={pIdx} p={4} borderRadius="14px" border="1px" borderColor="rgba(124, 58, 237, 0.12)" bg="rgba(255, 255, 255, 0.72)" _hover={{ shadow: "sm", bg: "white", borderColor: '#7c3aed' }} transition="all 0.2s">
                             <Flex align="center" gap={3} mb={3}>
                               <Image
                                 src={product.images?.[0]?.url || product.images?.[0] || "/placeholder.png"}
@@ -4282,16 +4040,16 @@ export default function ProductManagement() {
                                   }
                                   const discountedPrice = Math.max(0, originalPrice - discountAmount);
                                   return (
-                                    <SimpleGrid key={vIdx} columns={3} spacing={2} p={2} bg="white" borderRadius="md" border="1px" borderColor="gray.100">
+                                    <SimpleGrid key={vIdx} columns={{ base: 1, sm: 3 }} spacing={2} p={2} bg="white" borderRadius="md" border="1px" borderColor="gray.100">
                                       <VStack align="start" spacing={0}>
-                                        <Text fontSize="10px" color="gray.500">{variant.color} / {getVariantSizes(variant.size).join(", ")}</Text>
+                                        <Text fontSize="10px" color="gray.500">{getVariantDisplayColor(variant)} / {getVariantSizes(variant.size).join(", ")}</Text>
                                         <Text fontWeight="bold" fontSize="xs" textDecoration="line-through">₹{originalPrice.toLocaleString()}</Text>
                                       </VStack>
-                                      <VStack align="center" spacing={0}>
+                                      <VStack align={{ base: "start", sm: "center" }} spacing={0}>
                                         <Text fontSize="10px" color="gray.500">Disc.</Text>
                                         <Text fontWeight="bold" fontSize="xs" color="red.500">-{discountAmount.toLocaleString()}</Text>
                                       </VStack>
-                                      <VStack align="end" spacing={0}>
+                                      <VStack align={{ base: "start", sm: "end" }} spacing={0}>
                                         <Text fontSize="10px" color="green.600" fontWeight="bold">Offer</Text>
                                         <Text fontWeight="black" color="green.700" fontSize="sm">₹{discountedPrice.toLocaleString()}</Text>
                                       </VStack>
@@ -4312,12 +4070,12 @@ export default function ProductManagement() {
                   </Box>
                 )}
                 {/* General Offer Terms */}
-                <SimpleGrid columns={2} spacing={6}>
+                <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={6}>
                   <Box>
                     <Text fontWeight="bold" color="gray.600" fontSize="xs" textTransform="uppercase">Minimum Purchase</Text>
                     <Text fontWeight="bold" fontSize="md">₹{viewOffer.min_order_amount?.toLocaleString() || "0"}</Text>
                   </Box>
-                  <Box textAlign="right">
+                  <Box textAlign={{ base: "left", sm: "right" }}>
                     <Text fontWeight="bold" color="gray.600" fontSize="xs" textTransform="uppercase">Expiry Date</Text>
                     <Text fontWeight="bold" fontSize="md">{new Date(viewOffer.expiry_date).toLocaleDateString()}</Text>
                   </Box>
@@ -4325,7 +4083,7 @@ export default function ProductManagement() {
                     <Text fontWeight="bold" color="gray.600" fontSize="xs" textTransform="uppercase">Usage Count</Text>
                     <Text fontWeight="bold" fontSize="md">{viewOffer.used_count || 0} times used</Text>
                   </Box>
-                  <Box textAlign="right">
+                  <Box textAlign={{ base: "left", sm: "right" }}>
                     <Text fontWeight="bold" color="gray.600" fontSize="xs" textTransform="uppercase">Limit</Text>
                     <Text fontWeight="bold" fontSize="md">{viewOffer.usage_limit || "Unlimited"}</Text>
                   </Box>
@@ -4333,8 +4091,8 @@ export default function ProductManagement() {
               </VStack>
             )}
           </ModalBody>
-          <ModalFooter bg="gray.50">
-            <Button colorScheme="purple" onClick={() => setIsViewOfferModalOpen(false)}>
+          <ModalFooter>
+            <Button variant="primary" onClick={() => setIsViewOfferModalOpen(false)}>
               Close Details
             </Button>
           </ModalFooter>

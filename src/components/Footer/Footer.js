@@ -1,49 +1,48 @@
 /*eslint-disable*/
-import { Flex, Link, List, ListItem, Text } from "@chakra-ui/react";
+import { Flex, Link, Text } from "@chakra-ui/react";
+import { GLASS_SURFACE_PROPS } from "components/Layout/GlassBackdrop";
 import React from "react";
 
-export default function Footer(props) {
+export default function Footer() {
   return (
     <Flex
-      flexDirection={{
-        base: "column",
-        xl: "row",
-      }}
-      alignItems={{
-        base: "center",
-        xl: "start",
-      }}
-      justifyContent='space-between'
-      px='30px'
-      pb='20px'>
-      <Text
-        color='gray.400'
-        textAlign={{
-          base: "center",
-          xl: "start",
-        }}
-        mb={{ base: "20px", xl: "0px" }}>
+      as="footer"
+      mt="auto"
+      mx={{ base: "12px", lg: "24px" }}
+      mb={{ base: "12px", lg: "16px" }}
+      px="20px"
+      py="14px"
+      flexDirection={{ base: "column", md: "row" }}
+      alignItems="center"
+      justifyContent="space-between"
+      gap={{ base: "4px", md: "12px" }}
+      fontSize="12px"
+      color="#6b6890"
+      {...GLASS_SURFACE_PROPS}
+    >
+      <Text textAlign={{ base: "center", md: "left" }}>
         &copy; {1900 + new Date().getYear()},{" "}
-        <Text as='span'>
+        <Text as="span">
           {document.documentElement.dir === "rtl"
-            ? " مصنوع من ❤️ بواسطة"
-            : "Made with ❤️ by "}
+            ? " مصنوع من  بواسطة"
+            : "Made by "}
         </Text>
         <Link
-          color='blue.400'
-          href='https://flaremindstech.com/'
-          target='_blank'>
+          color="#7c3aed"
+          fontWeight="600"
+          href="https://flaremindstech.com/"
+          target="_blank"
+          rel="noopener noreferrer"
+          _hover={{ color: "#5b21b6", textDecoration: "underline" }}
+        >
           {document.documentElement.dir === "rtl"
             ? " توقيت الإبداعية"
             : "Flarminds"}
         </Link>
-        
       </Text>
-      <List display='flex'>
-     
-        
-      
-      </List>
+      <Text color="#6b6890" fontWeight="500">
+        Admin Console
+      </Text>
     </Flex>
   );
 }

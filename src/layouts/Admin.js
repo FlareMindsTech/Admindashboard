@@ -21,6 +21,9 @@ import FixedPlugin from "components/FixedPlugin/FixedPlugin";
 import MainPanel from "components/Layout/MainPanel";
 import PanelContainer from "components/Layout/PanelContainer";
 import PanelContent from "components/Layout/PanelContent";
+import GlassBackdrop from "components/Layout/GlassBackdrop";
+import Footer from "components/Footer/Footer";
+import { getAdminMe, getAdminById, removeAuthStorage } from "views/utils/axiosInstance";
 
 export default function Dashboard(props) {
   const navigate = useNavigate();
@@ -43,19 +46,100 @@ export default function Dashboard(props) {
 
   document.documentElement.dir = "ltr";
 
-  // Get user role from localStorage on component mount
+  // Verify admin identity & role via backend /api/admins/me (with graceful 404 fallback to /api/admins/byId/:id)
   useEffect(() => {
+    let active = true;
+    const token =
+      localStorage.getItem("adminToken") ||
+      sessionStorage.getItem("adminToken") ||
+      localStorage.getItem("token") ||
+      sessionStorage.getItem("token");
+
+    if (!token) {
+      navigate("/auth/signin");
+      return () => {
+        active = false;
+      };
+    }
+
+    let cachedUser = null;
     const userString = localStorage.getItem("user");
     if (userString) {
       try {
-        const userData = JSON.parse(userString);
-        setUserRole(userData.role?.toLowerCase() || 'admin');
-      } catch (error) {
-        console.error("Error parsing user data:", error);
-        setUserRole('admin');
+        cachedUser = JSON.parse(userString);
+        const cachedRole = cachedUser?.role?.toLowerCase();
+        if (cachedRole === "admin" || cachedRole === "super admin") {
+          setUserRole(cachedRole);
+        }
+      } catch {
+        // ignore stale cached JSON
       }
     }
-  }, []);
+
+    const applyVerifiedAdmin = (profile) => {
+      if (!active) return;
+      const admin = profile?.admin || profile;
+      const serverRole = admin?.role?.toLowerCase();
+      if (!serverRole || (serverRole !== "admin" && serverRole !== "super admin")) {
+        removeAuthStorage();
+        navigate("/auth/signin");
+        return;
+      }
+      setUserRole(serverRole);
+      try {
+        localStorage.setItem("user", JSON.stringify(admin));
+      } catch {
+        // ignore storage quota errors
+      }
+    };
+
+    const parseTokenAdminId = (jwtStr) => {
+      try {
+        const parts = String(jwtStr).split(".");
+        if (parts.length < 2) return null;
+        const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+        const payload = JSON.parse(atob(base64));
+        return payload?.id || null;
+      } catch {
+        return null;
+      }
+    };
+
+    const cachedId = cachedUser?._id || cachedUser?.id || parseTokenAdminId(token);
+    const handleVerificationError = async (err) => {
+      if (!active) return;
+      const status = err?.response?.status;
+      if (status === 401 || status === 403) {
+        removeAuthStorage();
+        navigate("/auth/signin");
+        return;
+      }
+
+      if (status === 404 && !cachedId) {
+        // Fallback when neither /admins/me nor cached ID succeeded
+      }
+
+      if (!cachedUser?.role) {
+        removeAuthStorage();
+        navigate("/auth/signin");
+      }
+    };
+
+    const verifyPromise = cachedId
+      ? getAdminById(cachedId).catch((err) => {
+          if (err?.response?.status === 404) {
+            return getAdminMe();
+          }
+          throw err;
+        })
+      : getAdminMe();
+
+    verifyPromise.then(applyVerifiedAdmin).catch(handleVerificationError);
+
+    return () => {
+      active = false;
+    };
+  }, [navigate]);
 
   // Filter routes based on user role
   const getFilteredRoutes = (routes) => {
@@ -153,127 +237,66 @@ export default function Dashboard(props) {
   const filteredRoutes = getFilteredRoutes(routes);
 
   return (
-    <Box>
-      <Box
-        minH={{
-          base: "12vh",     // 320px - 480px
-          sm: "13vh",       // 481px - 767px  
-          md: "14vh",       // 768px - 1024px
-          lg: "15vh",       // 1025px - 1280px
-          xl: "15vh",       // 1281px +
-          "2xl": "15vh"     // Extra large
-        }}
+    <Box bg="#ffffff" minH="100vh" position="relative" overflowX="hidden">
+      <GlassBackdrop />
 
-        w="100%"
-        position="fixed"
-        bgSize="cover"
-        top="0"
-      />
-
-      {/* Mobile Sidebar - Show on smaller screens */}
+      {/* Mobile Sidebar - Show on smaller screens (<1024px) */}
       <SidebarResponsive
         logo={
-          <Stack direction="row" spacing="12px" align="center" justify="center">
-            <Image
-              src={FlareLogo}
-              alt="Flare Logo"
-              w={{
-                base: "80px",   // 320px - 480px
-                sm: "90px",     // 481px - 767px
-                md: "100px",    // 768px - 1024px
-              }}
-              h="auto"
-            />
-            <Box w="1px" h="20px" />
-          </Stack>
+          <Image
+            src={FlareLogo}
+            alt="Label Aadvi Logo"
+            w="100%"
+            h="100%"
+            objectFit="contain"
+          />
         }
         routes={filteredRoutes.filter(
           (r) => !(r.layout === "/auth" && r.path === "/signin") && r.name !== "Profile"
         )}
-        hamburgerColor="white"
+        hamburgerColor="#7c3aed"
         isOpen={isSidebarOpen}
         onOpen={onSidebarOpen}
         onClose={onSidebarClose}
       />
 
-      {/* Desktop Sidebar - Show on larger screens */}
+      {/* Desktop Sidebar - Show on larger screens (>=1024px) */}
       <Sidebar
         routes={filteredRoutes.filter(
           (r) => !(r.layout === "/auth" && r.path === "/signin")
         )}
         logo={
-          <Stack direction="row" spacing="12px" align="center" justify="center">
-            <Image
-              src={FlareLogo}
-              alt="Flare Logo"
-              w={{
-                base: "80px",   // 320px - 480px
-                sm: "90px",     // 481px - 767px  
-                md: "100px",    // 768px - 1024px
-                lg: "100px",    // 1025px - 1280px
-                xl: "100px",    // 1281px +
-              }}
-              h="auto"
-            />
-            <Box w="1px" h="20px" />
-          </Stack>
+          <Image
+            src={FlareLogo}
+            alt="Label Aadvi Logo"
+            w="100%"
+            h="100%"
+            objectFit="contain"
+          />
         }
         {...rest}
       />
 
       <MainPanel
-        maxH={{
-          base: "auto",     // 320px - 480px
-          sm: "auto",       // 481px - 767px
-          md: "98vh",       // 768px - 1024px
-          lg: "98vh",       // 1025px - 1280px
-          xl: "98vh", // 1281px +
-          "2xl": "98vh" // Extra large
-        }}
-
-        overflow={{
-          sm: "auto",
-          md: "hidden"
-
-        }}
-        w={{
-          base: "100%",     // 320px - 480px
-          sm: "100%",       // 481px - 767px
-          md: "100%",       // 768px - 1024px
-          lg: "calc(100% - 240px)",       // 1025px - 1280px
-          xl: "calc(100% - 275px)", // 1281px +
-          "2xl": "calc(100% - 275px)" // Extra large
-        }}
-
-        transition="all 0.33s cubic-bezier(0.685, 0.0473, 0.346, 1)"
+        ml={{ base: "0px", lg: "280px" }}
+        w={{ base: "100%", lg: "calc(100% - 280px)" }}
+        minH="100vh"
+        display="flex"
+        flexDirection="column"
+        minW={0}
+        position="relative"
+        zIndex={1}
       >
-        <Portal>
-          <AdminNavbar
-            onOpen={onSidebarOpen} // This now opens the mobile sidebar
-            brandText={getActiveRoute(routes)}
-            secondary={getActiveNavbar(routes)}
-            fixed={fixed}
-            {...rest}
-          />
-        </Portal>
+        <AdminNavbar
+          onOpen={onSidebarOpen}
+          brandText={getActiveRoute(routes)}
+          secondary={getActiveNavbar(routes)}
+          fixed={fixed}
+          {...rest}
+        />
         {getRoute() ? (
           <PanelContent>
-            <PanelContainer
-              px={{
-                base: "15px", // 320px - 480px
-                sm: "20px",   // 481px - 767px
-                md: "25px",   // 768px - 1024px
-                lg: "30px",   // 1025px - 1280px
-                xl: "35px",   // 1281px +
-              }}
-              py={{
-                base: "15px", // 320px - 480px
-                sm: "20px",   // 481px - 767px
-                md: "25px",   // 768px - 1024px
-                lg: "30px",   // 1025px - 1280px
-                xl: "35px",   // 1281px +
-              }}
-            >
+            <PanelContainer>
               <Routes>
                 {getRoutes(routes)}
                 <Route
@@ -284,11 +307,12 @@ export default function Dashboard(props) {
             </PanelContainer>
           </PanelContent>
         ) : null}
+        <Footer />
         <Portal>
           <FixedPlugin
             secondary={getActiveNavbar(routes)}
             fixed={fixed}
-            onOpen={onPluginOpen} // This opens the plugin drawer separately
+            onOpen={onPluginOpen}
           />
         </Portal>
       </MainPanel>

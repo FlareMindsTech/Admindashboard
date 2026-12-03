@@ -1,6 +1,7 @@
 
 
 import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
+import useAppToast from "components/Toast/AppToast";
 import {
   Box,
   Button,
@@ -23,7 +24,6 @@ import {
   StatLabel,
   StatNumber,
   useColorModeValue,
-  useToast,
   Spinner,
   Badge,
   Menu,
@@ -59,10 +59,29 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import logo from "../../assets/img/Aadvi-logo.png";
 
-// Lightweight presentational Card components so this file is self-contained.
-const Card = ({ children, ...props }) => <Box borderRadius="12px" p={0} {...props}>{children}</Box>;
-const CardHeader = ({ children, ...props }) => <Box px="16px" py="12px" borderBottomWidth="1px" {...props}>{children}</Box>;
-const CardBody = ({ children, ...props }) => <Box p="16px" {...props}>{children}</Box>;
+// Lightweight presentational Glass Card components so this file is self-contained.
+const Card = ({ children, ...props }) => (
+  <Box
+    bg="rgba(255, 255, 255, 0.62)"
+    backdropFilter="blur(18px) saturate(160%)"
+    sx={{ WebkitBackdropFilter: "blur(18px) saturate(160%)" }}
+    border="1px solid rgba(255, 255, 255, 0.85)"
+    boxShadow="0 8px 30px rgba(124, 58, 237, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.9)"
+    borderRadius="20px"
+    transition="all 0.25s ease"
+    p={0}
+    minW={0}
+    {...props}
+  >
+    {children}
+  </Box>
+);
+const CardHeader = ({ children, ...props }) => (
+  <Box px="20px" py="16px" borderBottom="1px solid rgba(124, 58, 237, 0.12)" {...props}>
+    {children}
+  </Box>
+);
+const CardBody = ({ children, ...props }) => <Box p="20px" {...props}>{children}</Box>;
 
 /** Helper & Utilities **/
 const safeGet = (obj, path, fallback = undefined) => {
@@ -151,27 +170,58 @@ const exportToCSV = (filename, rows) => {
 };
 
 /** Constants **/
-const DEFAULT_CUSTOM_COLOR = " #0EA5E9";
-const DEFAULT_CUSTOM_HOVER = "#5a189a";
+const DEFAULT_CUSTOM_COLOR = "#7c3aed";
+const DEFAULT_CUSTOM_HOVER = "#5b21b6";
 
 const STATUS_COLORS = {
   delivered: { bg: "#10B981", color: "white" },
+  confirmed: { bg: "#059669", color: "white" },
   pending: { bg: "#F59E0B", color: "white" },
+  pending_payment: { bg: "#D97706", color: "white" },
   packed: { bg: "#8B5CF6", color: "white" },
   shipped: { bg: "#6366F1", color: "white" },
   "out-for-delivery": { bg: "#EC4899", color: "white" },
+  partially_refunded: { bg: "#F97316", color: "white" },
+  refunded: { bg: "#EF4444", color: "white" },
+  cancelled: { bg: "#6B7280", color: "white" },
+  expired: { bg: "#9CA3AF", color: "white" },
   default: { bg: "#64748B", color: "white" },
 };
 
-const ORDER_STATUS_OPTIONS = ["all", "pending", "confirmed", "packed", "shipped", "out-for-delivery", "delivered", "cancelled", "returned", "refunded"];
+const ORDER_STATUS_OPTIONS = [
+  "all",
+  "pending_payment",
+  "pending",
+  "confirmed",
+  "packed",
+  "shipped",
+  "out-for-delivery",
+  "delivered",
+  "cancelled",
+  "expired",
+  "returned",
+  "partially_refunded",
+  "refunded",
+];
 const SHIPMENT_STATUS_OPTIONS = ["pending", "packed", "shipped", "out-for-delivery", "delivered"];
-const MAIN_ORDER_STATUS_OPTIONS = ["pending", "confirmed", "shipped", "delivered", "cancelled", "returned", "refunded"];
+const MAIN_ORDER_STATUS_OPTIONS = [
+  "pending_payment",
+  "pending",
+  "confirmed",
+  "shipped",
+  "delivered",
+  "cancelled",
+  "expired",
+  "returned",
+  "partially_refunded",
+  "refunded",
+];
 
 /** Main component **/
 export default function CleanedBilling() {
-  const textColor = useColorModeValue("gray.700", "white");
-  const cardBg = useColorModeValue("white", "gray.800");
-  const toast = useToast();
+  const textColor = "#1e1b3a";
+  const cardBg = "rgba(255, 255, 255, 0.86)";
+  const toast = useAppToast();
 
   const customColor = DEFAULT_CUSTOM_COLOR;
   const customHoverColor = DEFAULT_CUSTOM_HOVER;
@@ -179,7 +229,7 @@ export default function CleanedBilling() {
   const [currentUser, setCurrentUser] = useState(() => {
     try {
       const raw = window?.localStorage?.getItem?.("user");
-      return raw ? JSON.parse(raw) : { role: "admin", name: "Local Dev" };
+      return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
     }
@@ -257,7 +307,7 @@ export default function CleanedBilling() {
     setIsLoading(true);
     setFetchError(null);
     try {
-      const res = await getAllOrders();
+      const res = await getAllOrders({ limit: 500 });
       if (Array.isArray(res)) setOrders(res);
       else if (res && Array.isArray(res.orders)) setOrders(res.orders);
       else if (res && Array.isArray(res.data)) setOrders(res.data);
@@ -1091,7 +1141,10 @@ export default function CleanedBilling() {
     const total = formatINR(safeGet(selectedOrder, "total_amount", 0));
 
     const address = safeGet(selectedOrder, "address", {});
-    const customerName = safeGet(selectedOrder, "user.name", "Customer");
+    const customerName =
+      safeGet(selectedOrder, "user.name", "") ||
+      `${safeGet(selectedOrder, "user.firstName", "")} ${safeGet(selectedOrder, "user.lastName", "")}`.trim() ||
+      "Customer";
     const customerPhone = safeGet(selectedOrder, "user.phone", "");
 
     // Mini bill CSS for thermal printers (approx 80mm / 300px width)
@@ -1188,31 +1241,31 @@ export default function CleanedBilling() {
   const OrderRow = ({ order }) => {
     const status = safeGet(order, "status", "pending");
     return (
-      <Tr _hover={{ bg: "gray.50", cursor: "pointer" }} borderBottom="1px solid" borderColor="gray.100">
-        <Td px={isMobile ? 3 : 6} py={isMobile ? 2 : 3}>
+      <Tr _hover={{ bg: "rgba(245, 240, 255, 0.6)", cursor: "pointer" }} borderBottom="1px solid rgba(124, 58, 237, 0.07)">
+        <Td px={isMobile ? 3 : 4} py={3}>
           <VStack align="start" spacing={1}>
-            <Text fontWeight="semibold" color="gray.700" fontSize={isMobile ? "sm" : "md"}>{safeGet(order, "user.email", "—")}</Text>
-            <Text fontSize={isMobile ? "xs" : "sm"} color="gray.600">{safeGet(order, "user._id", "")}</Text>
-            <Text fontSize="xs" color="gray.500">{safeGet(order, "orderItems.length", 0)} items</Text>
+            <Text fontWeight="600" color="#1e1b3a" fontSize={isMobile ? "sm" : "md"}>{safeGet(order, "user.email", "—")}</Text>
+            <Text fontSize={isMobile ? "xs" : "sm"} color="#6b6890">{safeGet(order, "user._id", "")}</Text>
+            <Text fontSize="xs" color="#a29fc4">{safeGet(order, "orderItems.length", 0)} items</Text>
           </VStack>
         </Td>
 
-        <Td px={isMobile ? 3 : 6} py={isMobile ? 2 : 3}>
+        <Td px={isMobile ? 3 : 4} py={3}>
           <VStack align="start" spacing={1}>
-            <Text fontWeight="medium" fontSize={isMobile ? "sm" : "md"}>{safeGet(order, "address.city", "—")} ({safeGet(order, "address.pincode", "—")})</Text>
-            <Text fontSize="xs" color="gray.500">{safeGet(order, "address.state", "—")}</Text>
-            <Text fontSize="xs" color="gray.500">{safeGet(order, "address.country", "—")}</Text>
+            <Text fontWeight="500" color="#1e1b3a" fontSize={isMobile ? "sm" : "md"}>{safeGet(order, "address.city", "—")} ({safeGet(order, "address.pincode", "—")})</Text>
+            <Text fontSize="xs" color="#6b6890">{safeGet(order, "address.state", "—")}</Text>
+            <Text fontSize="xs" color="#a29fc4">{safeGet(order, "address.country", "—")}</Text>
           </VStack>
         </Td>
 
-        <Td px={isMobile ? 3 : 6} py={isMobile ? 2 : 3}>
+        <Td px={isMobile ? 3 : 4} py={3}>
           <VStack align="start" spacing={1}>
-            <Text fontWeight="medium" fontSize={isMobile ? "sm" : "md"}>{formatINR(safeGet(order, "total_amount", 0))}</Text>
-            <Text fontSize="xs" color="gray.500">{new Date(safeGet(order, "createdAt", Date.now())).toLocaleDateString()}</Text>
+            <Text fontWeight="700" color="#1e1b3a" fontSize={isMobile ? "sm" : "md"}>{formatINR(safeGet(order, "total_amount", 0))}</Text>
+            <Text fontSize="xs" color="#6b6890">{new Date(safeGet(order, "createdAt", Date.now())).toLocaleDateString()}</Text>
           </VStack>
         </Td>
 
-        <Td px={isMobile ? 3 : 6} py={isMobile ? 2 : 3}>
+        <Td px={isMobile ? 3 : 4} py={3}>
           <Badge
             bg={getStatusColor(status).bg}
             color={getStatusColor(status).color}
@@ -1222,7 +1275,7 @@ export default function CleanedBilling() {
           </Badge>
         </Td>
 
-        <Td px={isMobile ? 3 : 6} py={isMobile ? 2 : 3}>
+        <Td px={isMobile ? 3 : 4} py={3}>
           <Badge
             bg={getStatusColor(safeGet(order, "shipmentStatus", "pending")).bg}
             color={getStatusColor(safeGet(order, "shipmentStatus", "pending")).color}
@@ -1232,46 +1285,28 @@ export default function CleanedBilling() {
           </Badge>
         </Td>
 
-        <Td borderColor={`${customColor}20`}>
+        <Td>
           <Flex gap={2}>
             <IconButton
               aria-label="View bill"
               icon={<FaEye />}
-              bg="white"
-              color="green.500"
+              bg="rgba(255,255,255,0.8)"
+              color="green.600"
               border="1px"
-              borderColor="green.500"
-              _hover={{ bg: "green.500", color: "white" }}
+              borderColor="green.300"
+              _hover={{ bg: "green.500", color: "white", borderColor: "green.500" }}
               size="sm"
               onClick={() => openModalForOrder(order)}
             />
             <IconButton
               aria-label="Download details"
               icon={<FiDownload />}
-              bg="white"
-              color="blue.500"
-              border="1px"
-              borderColor="blue.500"
-              _hover={{ bg: "blue.500", color: "white" }}
+              variant="outline"
               size="sm"
               onClick={() => Download_Detailed_Order(order)}
             />
-            {/* {order.status !== "paid" && (
-                                        <IconButton
-                                          aria-label="Mark as paid"
-                                          icon={<FaCheckCircle />}
-                                          bg="white"
-                                          color={customColor}
-                                          border="1px"
-                                          borderColor={customColor}
-                                          _hover={{ bg: customColor, color: "white" }}
-                                          size="sm"
-                                          onClick={() => {Confirm_Order(selectedOrder)}}
-                                        />
-                                      )} */}
           </Flex>
         </Td>
-
       </Tr>
     );
   };
@@ -1279,12 +1314,12 @@ export default function CleanedBilling() {
   const PaymentRow = ({ payment }) => {
     const status = safeGet(payment, "status", "pending");
     return (
-      <Tr borderBottom="1px solid" borderColor="gray.100">
-        <Td px={isMobile ? 3 : 6} py={isMobile ? 2 : 3}><Text fontWeight="semibold" fontSize={isMobile ? "sm" : "md"}>{safeGet(payment, "razorpayOrderId", safeGet(payment, "_id", "—"))}</Text></Td>
-        <Td px={isMobile ? 3 : 6} py={isMobile ? 2 : 3}><Text color="gray.700" fontSize={isMobile ? "sm" : "md"}>{safeGet(payment, "orderId", "—")}</Text></Td>
-        <Td px={isMobile ? 3 : 6} py={isMobile ? 2 : 3}><Text fontWeight="bold" color="gray.800" fontSize={isMobile ? "md" : "lg"}>{formatINR(safeGet(payment, "amount", 0))}</Text></Td>
-        <Td px={isMobile ? 3 : 6} py={isMobile ? 2 : 3}><Badge variant="outline" colorScheme="blue" fontSize={isMobile ? "xs" : "sm"}>{safeGet(payment, "method", "UNKNOWN")}</Badge></Td>
-        <Td px={isMobile ? 3 : 6} py={isMobile ? 2 : 3}><Badge bg={getStatusColor(status).bg} color={getStatusColor(status).color} px={3} py={1} borderRadius="full" fontSize={isMobile ? "xs" : "sm"} fontWeight="bold">{String(status).toUpperCase()}</Badge></Td>
+      <Tr _hover={{ bg: "rgba(245, 240, 255, 0.6)" }} borderBottom="1px solid rgba(124, 58, 237, 0.07)">
+        <Td px={isMobile ? 3 : 4} py={3}><Text fontWeight="600" color="#1e1b3a" fontSize={isMobile ? "sm" : "md"}>{safeGet(payment, "razorpayOrderId", safeGet(payment, "_id", "—"))}</Text></Td>
+        <Td px={isMobile ? 3 : 4} py={3}><Text color="#6b6890" fontSize={isMobile ? "sm" : "md"}>{safeGet(payment, "orderId", "—")}</Text></Td>
+        <Td px={isMobile ? 3 : 4} py={3}><Text fontWeight="700" color="#1e1b3a" fontSize={isMobile ? "md" : "lg"}>{formatINR(safeGet(payment, "amount", 0))}</Text></Td>
+        <Td px={isMobile ? 3 : 4} py={3}><Badge bg="#f5f0ff" color="#5b21b6" fontSize={isMobile ? "xs" : "sm"}>{safeGet(payment, "method", "UNKNOWN")}</Badge></Td>
+        <Td px={isMobile ? 3 : 4} py={3}><Badge bg={getStatusColor(status).bg} color={getStatusColor(status).color} px={3} py={1} borderRadius="full" fontSize={isMobile ? "xs" : "sm"} fontWeight="bold">{String(status).toUpperCase()}</Badge></Td>
       </Tr>
     );
   };
@@ -1292,8 +1327,8 @@ export default function CleanedBilling() {
   if (!currentUser) {
     return (
       <Center minH="300px">
-        <Spinner />
-        <Text ml={3}>Checking user...</Text>
+        <Spinner color={customColor} />
+        <Text ml={3} color="#6b6890">Checking user...</Text>
       </Center>
     );
   }
@@ -1303,43 +1338,11 @@ export default function CleanedBilling() {
     : "Search payments by payment ID, method, or order ID...";
 
   return (
-    <Flex
-      flexDirection="column"
-      pt={{ base: "140px", md: "75px" }}
-      height={{ base: "auto", lg: "100vh" }}
-      minHeight="100vh"
-      overflowY="auto"
-      css={{
-        '&::-webkit-scrollbar': {
-          width: '8px',
-        },
-        '&::-webkit-scrollbar-track': {
-          background: 'transparent',
-          borderRadius: '24px',
-        },
-        '&::-webkit-scrollbar-thumb': {
-          background: 'transparent',
-          borderRadius: '24px',
-          transition: 'background 0.3s ease',
-        },
-        '&:hover::-webkit-scrollbar-thumb': {
-          background: '#cbd5e1',
-        },
-        '&:hover::-webkit-scrollbar-thumb:hover': {
-          background: '#94a3b8',
-        },
-        scrollbarWidth: 'thin',
-        scrollbarColor: 'transparent transparent',
-        '&:hover': {
-          scrollbarColor: '#cbd5e1 transparent',
-        },
-      }}
-    >
-
-      <Box mb="24px">
+    <Flex flexDirection="column" minW={0} gap="20px">
+      <Box>
         <SimpleGrid
           columns={{ base: 1, sm: 2 }}
-          spacing={{ base: 3, md: 4 }}
+          spacing="20px"
           w="100%"
         >
           <Card
@@ -1347,55 +1350,32 @@ export default function CleanedBilling() {
             cursor="pointer"
             onClick={() => setCurrentView("orders")}
             border={currentView === "orders" ? "2px solid" : "1px solid"}
-            borderColor={currentView === "orders" ? customColor : `${customColor}30`}
-            transition="all 0.2s ease-in-out"
-            bg="white"
-            position="relative"
-            overflow="hidden"
+            borderColor={currentView === "orders" ? customColor : "rgba(255, 255, 255, 0.85)"}
+            _hover={{ transform: "translateY(-3px)", boxShadow: "0 16px 40px rgba(124, 58, 237, 0.18)" }}
             w="100%"
-            _before={{
-              content: '""',
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background: `linear-gradient(135deg, ${customColor}15, transparent)`,
-              opacity: 0,
-              transition: "opacity 0.2s ease-in-out",
-            }}
-            _hover={{
-              transform: "translateY(-4px)",
-              shadow: "xl",
-              _before: {
-                opacity: 1,
-              },
-              borderColor: customColor,
-            }}
           >
-
-            <CardBody
-              position="relative"
-              zIndex={1} p={{ base: 3, md: 4 }}>
-
-              <Flex
-                flexDirection="row" align="center" justify="space-between" w="100%">
-
+            <CardBody p={{ base: 4, md: 5 }}>
+              <Flex flexDirection="row" align="center" justify="space-between" w="100%" gap={3}>
                 <Stat me="auto">
-                  <StatLabel
-                    fontSize={{ base: "sm", md: "md" }}
-                    color="gray.600"
-                    fontWeight="bold"
-                    pb="0px"
-                  >All Orders</StatLabel>
-                  <StatNumber fontSize={{ base: "lg", md: "xl" }} color={textColor}>
-                    {isLoading ? <Spinner size="xs" /> : orders.length}</StatNumber>
+                  <StatLabel fontSize="13px" color="#6b6890" fontWeight="600" pb="2px">
+                    All Orders
+                  </StatLabel>
+                  <StatNumber fontSize="24px" fontWeight="700" color={textColor}>
+                    {isLoading ? <Spinner size="xs" color={customColor} /> : orders.length}
+                  </StatNumber>
                 </Stat>
-
-                <Box display="flex" alignItems="center" justifyContent="center" borderRadius="10px" h="34px" w="34px" bg={customColor}>
-                  <Icon as={MdCategory} h="16px" w="16px" color="white" />
-                </Box>
-
+                <Flex
+                  align="center"
+                  justify="center"
+                  borderRadius="14px"
+                  h="46px"
+                  w="46px"
+                  bg="linear-gradient(135deg, #7c3aed, #a855f7)"
+                  boxShadow="0 8px 18px rgba(124, 58, 237, 0.30)"
+                  flexShrink={0}
+                >
+                  <Icon as={MdCategory} h="20px" w="20px" color="white" />
+                </Flex>
               </Flex>
             </CardBody>
           </Card>
@@ -1405,199 +1385,61 @@ export default function CleanedBilling() {
             cursor="pointer"
             onClick={() => setCurrentView("payments")}
             border={currentView === "payments" ? "2px solid" : "1px solid"}
-            borderColor={currentView === "payments" ? customColor : `${customColor}30`}
-            transition="all 0.2s ease-in-out"
-            bg="white"
-            position="relative"
-            overflow="hidden"
+            borderColor={currentView === "payments" ? customColor : "rgba(255, 255, 255, 0.85)"}
+            _hover={{ transform: "translateY(-3px)", boxShadow: "0 16px 40px rgba(124, 58, 237, 0.18)" }}
             w="100%"
-            _before={{
-              content: '""',
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background: `linear-gradient(135deg, ${customColor}15, transparent)`,
-              opacity: 0,
-              transition: "opacity 0.2s ease-in-out",
-            }}
-            _hover={{
-              transform: "translateY(-4px)",
-              shadow: "xl",
-              _before: {
-                opacity: 1,
-              },
-              borderColor: customColor,
-            }}
           >
-            <CardBody position="relative" zIndex={1} p={{ base: 3, md: 4 }}>
-              <Flex flexDirection="row" align="center" justify="space-between" w="100%">
+            <CardBody p={{ base: 4, md: 5 }}>
+              <Flex flexDirection="row" align="center" justify="space-between" w="100%" gap={3}>
                 <Stat me="auto">
-                  <StatLabel
-                    fontSize={{ base: "sm", md: "md" }}
-                    color="gray.600"
-                    fontWeight="bold"
-                    pb="2px"
-                  >All Payments</StatLabel>
-                  <StatNumber fontSize={{ base: "lg", md: "xl" }} color={textColor}>{isLoading ? <Spinner size="xs" /> : payments.length}</StatNumber>
+                  <StatLabel fontSize="13px" color="#6b6890" fontWeight="600" pb="2px">
+                    All Payments
+                  </StatLabel>
+                  <StatNumber fontSize="24px" fontWeight="700" color={textColor}>
+                    {isLoading ? <Spinner size="xs" color={customColor} /> : payments.length}
+                  </StatNumber>
                 </Stat>
-                <Box display="flex" alignItems="center" justifyContent="center" borderRadius="10px" h="34px" w="34px" bg={customColor}>
-                  <Icon as={IoCheckmarkDoneCircleSharp} h="16px" w="16px" color="white" />
-                </Box>
+                <Flex
+                  align="center"
+                  justify="center"
+                  borderRadius="14px"
+                  h="46px"
+                  w="46px"
+                  bg="linear-gradient(135deg, #8b5cf6, #c084fc)"
+                  boxShadow="0 8px 18px rgba(124, 58, 237, 0.30)"
+                  flexShrink={0}
+                >
+                  <Icon as={IoCheckmarkDoneCircleSharp} h="20px" w="20px" color="white" />
+                </Flex>
               </Flex>
             </CardBody>
           </Card>
         </SimpleGrid>
 
-          {/* <Card 
-          minH="83px" 
-          cursor="pointer" 
-          onClick={() => setCurrentView("payments")} 
-          border={currentView === "payments" ? "2px solid" : "1px solid"} 
-          borderColor={currentView === "payments" ? customColor : `${customColor}30`} 
-          transition="all 0.2s ease-in-out" 
-          bg="white"
-            position="relative"
-            overflow="hidden"
-            w={{ base: "32%", md: "30%", lg: "25%" }}
-            minW="100px"
-            flex="1"
-            _before={{
-              content: '""',
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background: `linear-gradient(135deg, ${customColor}15, transparent)`,
-              opacity: 0,
-              transition: "opacity 0.2s ease-in-out",
-            }}
-            _hover={{
-              transform: "translateY(-4px)",
-              shadow: "xl",
-              _before: {
-                opacity: 1,
-              },
-              borderColor: customColor,
-            }}>
-
-            <CardBody position="relative" zIndex={1} p={{ base: 3, md: 4 }}>
-              
-            <Flex flexDirection="row" align="center" justify="space-between" w="100%">
-                <Stat me="auto">
-                  <StatLabel 
-                    fontSize={{ base: "sm", md: "md" }}
-                    color="gray.600"
-                    fontWeight="bold"
-                    pb="2px"
-                  >All Payments</StatLabel>
-                  <StatNumber fontSize={{ base: "lg", md: "xl" }} color={textColor}>{isLoading ? <Spinner size="xs" /> : payments.length}</StatNumber>
-                </Stat>
-
-                <Box display="flex" alignItems="center" justifyContent="center" borderRadius="10px" h="34px" w="34px" bg={customColor}>
-                  <Icon as={IoCheckmarkDoneCircleSharp} h="16px" w="16px" color="white" />
-                </Box>
-
-              </Flex>
-            </CardBody>
-          </Card> */}
-
-        {/* Success/Error Message Display */}
-        {/* {error && (
-          <Text
-            color="red.500"
-            mb={4}
-            p={3}
-            border="1px"
-            borderColor="red.200"
-            borderRadius="md"
-            bg="red.50"
-          >
-            {error}
-          </Text>
-        )}
-        {success && (
-          <Text
-            color="green.500"
-            mb={4}
-            p={3}
-            border="1px"
-            borderColor="green.200"
-            borderRadius="md"
-            bg="green.50"
-          >
-            {success}
-          </Text>
-        )} */}
-
         {/* Active Filter Display */}
-        <Flex justify="space-between" align="center" mb={4}>
-          <Text fontSize="lg" fontWeight="bold" color={textColor}>
+        <Flex justify="space-between" align="center" mt={4}>
+          <Text fontSize="md" fontWeight="700" color={textColor}>
             {currentView === "payments" && "All Payments"}
             {currentView === "orders" && "All Orders"}
           </Text>
-          {/* {currentView !== "all" && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => handleCardClick("all")}
-              border="1px"
-              borderColor={customColor}
-              color={customColor}
-              _hover={{ bg: customColor, color: "white" }}
-            >
-              Show All Products
-            </Button>
-          )} */}
         </Flex>
-
       </Box>
 
       {/* Table Container */}
-      <Box
-        mt={4}
-        flex="1"
-        display="flex"
-        flexDirection="column"
-        p={2}
-        pt={0}
-        overflow="hidden"
-      >
-        <Card
-          shadow="sm"
-          bg="white"
-          borderRadius="xl"
-          border="1px solid"
-          borderColor="gray.100"
-          display="flex"
-          flexDirection="column"
-          height="100%"
-          minH="0"
-        >
-          <CardHeader
-            p={4}
-            bg="white"
-            flexShrink={0}
-            borderBottom="1px solid"
-            borderColor="gray.100"
-            borderRadius="xl xl 0 0"
-          >
-
+      <Box minW={0}>
+        <Card display="flex" flexDirection="column" overflow="hidden">
+          <CardHeader>
             <Flex
               justify="space-between"
               align="center"
               flexWrap="wrap"
-              gap={4}
+              gap={3}
             >
-
-              <Heading size="sm" fontWeight="bold" flexShrink={0} color="gray.700">
-                {currentView === "orders" ? "🛒 Orders" : "💳 Payments"}
+              <Heading size="sm" fontWeight="700" flexShrink={0} color="#1e1b3a">
+                {currentView === "orders" ? "Orders" : "Payments"}
               </Heading>
 
-              <Flex align="center" flex="1" maxW="400px">
-
+              <Flex align="center" flex={{ base: "1 1 100%", md: "1" }} maxW={{ base: "100%", md: "380px" }}>
                 <InputGroup width="100%">
                   <VisuallyHidden as="label" htmlFor="global-search">Search</VisuallyHidden>
                   <Input
@@ -1607,14 +1449,9 @@ export default function CleanedBilling() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     size="sm"
-                    borderColor={`${customColor}50`}
-                    _hover={{ borderColor: customColor }}
-                    _focus={{ borderColor: customColor, boxShadow: `0 0 0 1px ${customColor}` }}
-                    bg="white"
-                    fontSize={isMobile ? "sm" : "md"}
-                    transition="box-shadow 0.15s ease, border-color 0.15s ease"
+                    fontSize="sm"
                   />
-                  <InputRightElement width="3rem">
+                  <InputRightElement width="2.5rem" h="100%">
                     {searchQuery ? (
                       <Tooltip label="Clear search (Esc also clears)">
                         <Button size="xs" onClick={() => setSearchQuery("")} variant="ghost">
@@ -1623,7 +1460,7 @@ export default function CleanedBilling() {
                       </Tooltip>
                     ) : (
                       <Tooltip label="Search (Ctrl + / to focus)">
-                        <Box as="span" color="gray.400" pl={1}><Icon as={FaSearch} /></Box>
+                        <Box as="span" color="#a29fc4"><Icon as={FaSearch} /></Box>
                       </Tooltip>
                     )}
                   </InputRightElement>
@@ -1635,18 +1472,14 @@ export default function CleanedBilling() {
                 gap={2}
                 direction={{ base: "column", sm: "row" }}
                 width={{ base: "100%", md: "auto" }}
+                flexWrap="wrap"
               >
                 <Input
                   type="date"
                   size="sm"
                   value={exportDate}
                   onChange={(e) => setExportDate(e.target.value)}
-                  borderColor={`${customColor}40`}
-                  _hover={{ borderColor: customColor }}
-                  _focus={{ borderColor: customColor, boxShadow: `0 0 0 1px ${customColor}` }}
-                  borderRadius="8px"
-                  bg="white"
-                  width={{ base: "100%", sm: "160px" }}
+                  width={{ base: "100%", sm: "155px" }}
                   cursor="pointer"
                 />
 
@@ -1673,437 +1506,149 @@ export default function CleanedBilling() {
                   <Button
                     variant="outline"
                     size="sm"
-                    borderColor={customColor}
-                    color={customColor}
-                    _hover={{ bg: `${customColor}10` }}
                     leftIcon={<FiDownload />}
                     onClick={handleDateExport}
                     width={{ base: "100%", sm: "auto" }}
-                    fontWeight="bold"
                   >
                     CSV
                   </Button>
 
                   <Button
-                    variant="solid"
+                    variant="primary"
                     size="sm"
-                    bg={customColor}
-                    color="white"
-                    _hover={{ bg: customHoverColor }}
                     leftIcon={<FiDownload />}
                     onClick={handleDatePDFExport}
                     width={{ base: "100%", sm: "auto" }}
-                    fontWeight="bold"
                   >
                     PDF
                   </Button>
                 </HStack>
               </Flex>
             </Flex>
-
-            {/* <Flex mt={3} gap={3} flexWrap="wrap" direction={{ base: "column", md: "row" }}>
-              {currentView === "orders" ? (
-                <HStack spacing={3} width="100%" flexWrap="wrap">
-                  <Box width={{ base: "100%", sm: "48%", md: "auto" }}>
-                    <Text fontSize="xs" color="gray.600" mb={1}>Status</Text>
-                    <Select size="sm" value={orderStatusFilter} onChange={(e) => setOrderStatusFilter(e.target.value)} width="100%" bg="white">
-                      {ORDER_STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s === "all" ? "All" : s.charAt(0).toUpperCase() + s.slice(1)}</option>)}
-                    </Select>
-                  </Box>
-
-                  <Box width={{ base: "100%", sm: "48%", md: "auto" }}>
-                    <Text fontSize="xs" color="gray.600" mb={1}>Date</Text>
-                    <Select size="sm" value={orderDatePreset} onChange={(e) => setOrderDatePreset(e.target.value)} width="100%" bg="white">
-                      <option value="all">All Time</option>
-                      <option value="today">Today</option>
-                      <option value="this_week">This Week</option>
-                      <option value="this_month">This Month</option>
-                      <option value="this_year">This Year</option>
-                    </Select>
-                  </Box>
-                </HStack>
-              ) : (
-                <HStack spacing={3} width="100%" flexWrap="wrap">
-                  <Box width={{ base: "100%", sm: "48%", md: "auto" }}>
-                    <Text fontSize="xs" color="gray.600" mb={1}>Method</Text>
-                    <Select size="sm" value={paymentMethodFilter} onChange={(e) => setPaymentMethodFilter(e.target.value)} width="100%" bg="white">
-                      {PAYMENT_METHOD_OPTIONS.map((m) => <option key={m} value={m}>{m === "all" ? "All" : m.toUpperCase()}</option>)}
-                    </Select>
-                  </Box>
-
-                  <Box width={{ base: "100%", sm: "48%", md: "auto" }}>
-                    <Text fontSize="xs" color="gray.600" mb={1}>Status</Text>
-                    <Select size="sm" value={paymentStatusFilter} onChange={(e) => setPaymentStatusFilter(e.target.value)} width="100%" bg="white">
-                      {PAYMENT_STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s === "all" ? "All" : s.charAt(0).toUpperCase() + s.slice(1)}</option>)}
-                    </Select>
-                  </Box>
-
-                  <Box width={{ base: "100%", sm: "48%", md: "auto" }}>
-                    <Text fontSize="xs" color="gray.600" mb={1}>Date</Text>
-                    <Select size="sm" value={paymentDatePreset} onChange={(e) => setPaymentDatePreset(e.target.value)} width="100%" bg="white">
-                      <option value="all">All Time</option>
-                      <option value="today">Today</option>
-                      <option value="this_week">This Week</option>
-                      <option value="this_month">This Month</option>
-                      <option value="this_year">This Year</option>
-                    </Select>
-                  </Box>
-                </HStack>
-              )}
-            </Flex> */}
-
           </CardHeader>
 
-          <CardBody
-            bg="white"
-            borderRadius="0 0 xl xl"
-            flex="1"
-            display="flex"
-            flexDirection="column"
-            p={0}
-            overflow="hidden"
-          >
+          <CardBody p={0}>
             {isLoading ? (
-              <Flex justify="center" align="center" py={10} flex="1">
+              <Flex justify="center" align="center" py={12}>
                 <Spinner size="xl" color={customColor} />
-                <Text ml={3} fontSize="sm">Loading data...</Text>
+                <Text ml={3} fontSize="sm" color="#6b6890">Loading data...</Text>
               </Flex>
             ) : (
-              <Box flex="1" display="flex" flexDirection="column" overflow="hidden">
-
-
-                <Box
-                  flex="1"
-                  display="flex"
-                  flexDirection="column"
-                  height="auto"
-                  minH="0"
-                  overflow="hidden"
-                >
-                  {/* Responsive Table Wrapper */}
-                  <Box
-                    flex="1"
-                    overflowY="auto"
-                    overflowX="auto"
-                    css={{
-                      '&::-webkit-scrollbar': {
-                        width: '4px',
-                        height: '4px',
-                      },
-                      '&::-webkit-scrollbar-track': {
-                        background: 'transparent',
-                      },
-                      '&::-webkit-scrollbar-thumb': {
-                        background: 'rgba(0,0,0,0.1)',
-                        borderRadius: '10px',
-                      },
-                      '@media screen and (max-width: 768px)': {
-                        '&::-webkit-scrollbar': {
-                          width: '2px',
-                          height: '2px',
-                        },
-                        '&::-webkit-scrollbar-thumb': {
-                          background: 'rgba(0,0,0,0.2)',
-                        },
-                      },
-                      '&:hover::-webkit-scrollbar-thumb': {
-                        background: 'rgba(0,0,0,0.2)',
-                      },
-                    }}
-                  >
-                    {currentView === "orders" ? (
-                      <Table variant="simple" size={{ base: "sm", md: "md" }} bg="transparent" minW={{ base: "900px", lg: "100%" }}>
-                        <Thead>
-                          <Tr>
-                            <Th
-                              color="gray.100"
-                              borderColor={`${customColor}30`}
-                              position="sticky"
-                              top={0}
-                              bg={`${customColor}`}
-                              zIndex={10}
-                              fontWeight="bold"
-                              fontSize="sm"
-                              py={3}
-                              borderBottom="2px solid"
-                              borderBottomColor={`${customColor}50`}
-                            >
-                              Order Details</Th>
-                            <Th
-                              color="gray.100"
-                              borderColor={`${customColor}30`}
-                              position="sticky"
-                              top={0}
-                              bg={`${customColor}`}
-                              zIndex={10}
-                              fontWeight="bold"
-                              fontSize="sm"
-                              py={3}
-                              borderBottom="2px solid"
-                              borderBottomColor={`${customColor}50`}
-                            >
-                              Address</Th>
-                            <Th
-                              color="gray.100"
-                              borderColor={`${customColor}30`}
-                              position="sticky"
-                              top={0}
-                              bg={`${customColor}`}
-                              zIndex={10}
-                              fontWeight="bold"
-                              fontSize="sm"
-                              py={3}
-                              borderBottom="2px solid"
-                              borderBottomColor={`${customColor}50`}
-                            >Amount</Th>
-                            <Th
-                              color="gray.100"
-                              borderColor={`${customColor}30`}
-                              position="sticky"
-                              top={0}
-                              bg={`${customColor}`}
-                              zIndex={10}
-                              fontWeight="bold"
-                              fontSize="sm"
-                              py={3}
-                              borderBottom="2px solid"
-                              borderBottomColor={`${customColor}50`}
-                            >Order Status</Th>
-                            <Th
-                              color="gray.100"
-                              borderColor={`${customColor}30`}
-                              position="sticky"
-                              top={0}
-                              bg={`${customColor}`}
-                              zIndex={10}
-                              fontWeight="bold"
-                              fontSize="sm"
-                              py={3}
-                              borderBottom="2px solid"
-                              borderBottomColor={`${customColor}50`}
-                            >Shipment Status</Th>
-                            <Th
-                              color="gray.100"
-                              borderColor={`${customColor}30`}
-                              position="sticky"
-                              top={0}
-                              bg={`${customColor}`}
-                              zIndex={10}
-                              fontWeight="bold"
-                              fontSize="sm"
-                              py={3}
-                              borderBottom="2px solid"
-                              borderBottomColor={`${customColor}50`}
-                            >Actions</Th>
+              <Box>
+                <Box overflowX="auto" w="100%">
+                  {currentView === "orders" ? (
+                    <Table variant="simple" size={{ base: "sm", md: "md" }} bg="transparent" minW="760px">
+                      <Thead>
+                        <Tr>
+                          <Th>Order Details</Th>
+                          <Th>Address</Th>
+                          <Th>Amount</Th>
+                          <Th>Order Status</Th>
+                          <Th>Shipment Status</Th>
+                          <Th>Actions</Th>
+                        </Tr>
+                      </Thead>
+                      <Tbody bg="transparent">
+                        {currentSlice.length === 0 ? (
+                          <Tr _hover={{ bg: "transparent" }}>
+                            <Td colSpan={6} textAlign="center" py="28px" color="#6b6890">
+                              No orders yet
+                            </Td>
                           </Tr>
-                        </Thead>
-                        <Tbody bg="transparent">
-                          {currentSlice.length === 0 ? (
-                            <Tr
-                              bg="transparent"
-                              height="60px">
-                              <Td borderColor={`${customColor}20`} colSpan={currentView === "orders" ? 6 : 5}>
-                                <Box height="60px" />
-                              </Td>
-                            </Tr>
-                          ) : (
-                            currentSlice.map((order) => (
-                              <OrderRow
-                                key={safeGet(order, "_id", Math.random().toString())}
-                                order={order}
-                              />
-                            ))
-                          )}
-                        </Tbody>
-                      </Table>
-                    ) : (
-                      <Table variant="simple" size={{ base: "sm", md: "md" }} bg="transparent" minW={{ base: "800px", lg: "100%" }}>
-                        <Thead>
-                          <Tr>
-                            <Th
-                              color="gray.100"
-                              borderColor={`${customColor}30`}
-                              position="sticky"
-                              top={0}
-                              bg={`${customColor}`}
-                              zIndex={10}
-                              fontWeight="bold"
-                              fontSize="sm"
-                              py={3}
-                              borderBottom="2px solid"
-                              borderBottomColor={`${customColor}50`}
-                            >Payment ID</Th>
-                            <Th
-                              color="gray.100"
-                              borderColor={`${customColor}30`}
-                              position="sticky"
-                              top={0}
-                              bg={`${customColor}`}
-                              zIndex={10}
-                              fontWeight="bold"
-                              fontSize="sm"
-                              py={3}
-                              borderBottom="2px solid"
-                              borderBottomColor={`${customColor}50`}
-                            >Order ID</Th>
-                            <Th
-                              color="gray.100"
-                              borderColor={`${customColor}30`}
-                              position="sticky"
-                              top={0}
-                              bg={`${customColor}`}
-                              zIndex={10}
-                              fontWeight="bold"
-                              fontSize="sm"
-                              py={3}
-                              borderBottom="2px solid"
-                              borderBottomColor={`${customColor}50`}
-                            >Amount</Th>
-                            <Th
-                              color="gray.100"
-                              borderColor={`${customColor}30`}
-                              position="sticky"
-                              top={0}
-                              bg={`${customColor}`}
-                              zIndex={10}
-                              fontWeight="bold"
-                              fontSize="sm"
-                              py={3}
-                              borderBottom="2px solid"
-                              borderBottomColor={`${customColor}50`}
-                            >Method</Th>
-                            <Th
-                              color="gray.100"
-                              borderColor={`${customColor}30`}
-                              position="sticky"
-                              top={0}
-                              bg={`${customColor}`}
-                              zIndex={10}
-                              fontWeight="bold"
-                              fontSize="sm"
-                              py={3}
-                              borderBottom="2px solid"
-                              borderBottomColor={`${customColor}50`}
-                            >Status</Th>
+                        ) : (
+                          currentSlice.map((order) => (
+                            <OrderRow
+                              key={safeGet(order, "_id", Math.random().toString())}
+                              order={order}
+                            />
+                          ))
+                        )}
+                      </Tbody>
+                    </Table>
+                  ) : (
+                    <Table variant="simple" size={{ base: "sm", md: "md" }} bg="transparent" minW="640px">
+                      <Thead>
+                        <Tr>
+                          <Th>Payment ID</Th>
+                          <Th>Order ID</Th>
+                          <Th>Amount</Th>
+                          <Th>Method</Th>
+                          <Th>Status</Th>
+                        </Tr>
+                      </Thead>
+                      <Tbody>
+                        {currentSlice.length === 0 ? (
+                          <Tr _hover={{ bg: "transparent" }}>
+                            <Td colSpan={5} textAlign="center" py="28px" color="#6b6890">
+                              No payments found.
+                            </Td>
                           </Tr>
-                        </Thead>
-                        <Tbody>
-                          {currentSlice.length === 0 ? (
-                            <Tr>
-                              <Td colSpan={5}>
-                                <Center py={6}>
-                                  <Text color="gray.500" fontSize={{ base: "xs", md: "sm" }}>
-                                    No payments found.
-                                  </Text>
-                                </Center>
-                              </Td>
-                            </Tr>
-                          ) : (
-                            currentSlice.map((pay) => (
-                              <PaymentRow
-                                key={safeGet(pay, "_id", safeGet(pay, "orderId", Math.random().toString()))}
-                                payment={pay}
-                              />
-                            ))
-                          )}
-                        </Tbody>
-                      </Table>
-                    )}
-                  </Box>
-
-                  {/* Pagination controls */}
-                  {currentSlice.length > 0 && (
-                    <Box
-                      flexShrink={0}
-                      p="16px"
-                      borderTop="1px solid"
-                      borderColor={`${customColor}20`}
-                      bg="transparent"
-                    >
-                      <Flex
-                        justify="flex-end"
-                        align="center"
-                        gap={3}
-                      >
-                        {/* Page Info */}
-                        <Text fontSize="sm" color="gray.600" display={{ base: "none", sm: "block" }}>
-                          Showing {indexOfFirstItem + 1}-{Math.min(indexOfLastItem, filteredData.length)} of {filteredData.length} {currentView === 'orders' ? 'orders' : 'payment'}
-                        </Text>
-
-                        {/* Pagination Controls */}
-                        <Flex align="center" gap={2}>
-                          <Button
-                            size="sm"
-                            onClick={handlePrevPage}
-                            isDisabled={currentPage === 1}
-                            leftIcon={<FaChevronLeft />}
-                            bg="white"
-                            color={customColor}
-                            border="1px"
-                            borderColor={customColor}
-                            _hover={{ bg: customColor, color: "white" }}
-                            _disabled={{
-                              opacity: 0.5,
-                              cursor: "not-allowed",
-                              bg: "gray.100",
-                              color: "gray.400",
-                              borderColor: "gray.300"
-                            }}
-                          >
-                            <Text display={{ base: "none", sm: "block" }}>Previous</Text>
-                          </Button>
-
-                          {/* Page Number Display */}
-                          <Flex
-                            align="center"
-                            gap={2}
-                            bg={`${customColor}10`}
-                            px={3}
-                            py={1}
-                            borderRadius="6px"
-                            minW="80px"
-                            justify="center"
-                          >
-                            <Text fontSize="sm" fontWeight="bold" color={customColor}>
-                              {currentPage}
-                            </Text>
-                            <Text fontSize="sm" color="gray.500">
-                              /
-                            </Text>
-                            <Text fontSize="sm" color="gray.600" fontWeight="medium">
-                              {totalPages}
-                            </Text>
-                          </Flex>
-
-                          <Button
-                            size="sm"
-                            onClick={handleNextPage}
-                            isDisabled={currentPage === totalPages}
-                            rightIcon={<FaChevronRight />}
-                            bg="white"
-                            color={customColor}
-                            border="1px"
-                            borderColor={customColor}
-                            _hover={{ bg: customColor, color: "white" }}
-                            _disabled={{
-                              opacity: 0.5,
-                              cursor: "not-allowed",
-                              bg: "gray.100",
-                              color: "gray.400",
-                              borderColor: "gray.300"
-                            }}
-                          >
-                            <Text display={{ base: "none", sm: "block" }}>Next</Text>
-                          </Button>
-                        </Flex>
-                      </Flex>
-                    </Box>
+                        ) : (
+                          currentSlice.map((pay) => (
+                            <PaymentRow
+                              key={safeGet(pay, "_id", safeGet(pay, "orderId", Math.random().toString()))}
+                              payment={pay}
+                            />
+                          ))
+                        )}
+                      </Tbody>
+                    </Table>
                   )}
                 </Box>
 
+                {/* Pagination controls */}
+                {currentSlice.length > 0 && (
+                  <Box p="16px" borderTop="1px solid" borderColor="rgba(124, 58, 237, 0.12)">
+                    <Flex justify="space-between" align="center" flexWrap="wrap" gap={3}>
+                      <Text fontSize="sm" color="#6b6890">
+                        Showing {indexOfFirstItem + 1}-{Math.min(indexOfLastItem, filteredData.length)} of {filteredData.length} {currentView === 'orders' ? 'orders' : 'payment'}
+                      </Text>
 
+                      <Flex align="center" gap={2}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={handlePrevPage}
+                          isDisabled={currentPage === 1}
+                          leftIcon={<FaChevronLeft />}
+                        >
+                          <Text display={{ base: "none", sm: "block" }}>Previous</Text>
+                        </Button>
 
+                        <Flex
+                          align="center"
+                          gap={2}
+                          bg="#f5f0ff"
+                          px={3}
+                          py={1}
+                          borderRadius="10px"
+                          minW="72px"
+                          justify="center"
+                        >
+                          <Text fontSize="sm" fontWeight="bold" color={customColor}>
+                            {currentPage}
+                          </Text>
+                          <Text fontSize="sm" color="#a29fc4">
+                            /
+                          </Text>
+                          <Text fontSize="sm" color="#6b6890" fontWeight="600">
+                            {totalPages}
+                          </Text>
+                        </Flex>
 
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={handleNextPage}
+                          isDisabled={currentPage === totalPages}
+                          rightIcon={<FaChevronRight />}
+                        >
+                          <Text display={{ base: "none", sm: "block" }}>Next</Text>
+                        </Button>
+                      </Flex>
+                    </Flex>
+                  </Box>
+                )}
               </Box>
             )}
           </CardBody>
@@ -2112,15 +1657,17 @@ export default function CleanedBilling() {
 
       {/* Order Details Modal */}
       <Modal isOpen={isModalOpen} onClose={closeModal} size="4xl" isCentered scrollBehavior="inside">
-        <ModalOverlay bg="blackAlpha.300" backdropFilter="blur(4px)" />
-        <ModalContent bg={cardBg} borderRadius="2xl" overflow="hidden">
-          <ModalHeader bg={`${customColor}`} borderBottom="1px solid" borderColor="gray.200">
-            <VStack align="start" spacing={2}>
-              <Heading size="md" color={"white"}>Order Details</Heading>
-              <Text color="gray.200" fontSize="sm">Manage order status and delivery information</Text>
+        <ModalOverlay />
+        <ModalContent bg={cardBg} borderRadius="20px" overflow="hidden">
+          <ModalHeader bg="linear-gradient(120deg, #6d28d9, #8b5cf6 55%, #c084fc)" borderBottom="none">
+            <VStack align="start" spacing={1}>
+              <Heading size="md" color="white">Order Details</Heading>
+              <Text color="rgba(255,255,255,0.88)" fontSize="sm" fontWeight="400">
+                Manage order status and delivery information
+              </Text>
             </VStack>
           </ModalHeader>
-          <ModalCloseButton color={"white"} />
+          <ModalCloseButton color="white" />
           <ModalBody py={6}>
             {selectedOrder ? (
               <VStack spacing={6} align="stretch">
@@ -2332,9 +1879,7 @@ export default function CleanedBilling() {
                   >
                     <Button
                       leftIcon={<FiTruck />}
-                      bg="#3B82F6"
-                      _hover={{ bg: "#2563EB" }}
-                      color="white"
+                      variant="primary"
                       flex={{ base: "1", sm: "none" }}
                       onClick={() => {
                         setOrderStatus("delivered");
@@ -2358,8 +1903,7 @@ export default function CleanedBilling() {
 
                     <Button
                       leftIcon={<FiDownload />}
-                      colorScheme="teal"
-                      variant="solid"
+                      variant="outline"
                       flex={{ base: "1", sm: "none" }}
                       onClick={() => Download_Detailed_Order(selectedOrder)}
                     >
@@ -2368,7 +1912,6 @@ export default function CleanedBilling() {
 
                     <Button
                       leftIcon={<FiDownload />}
-                      colorScheme="blue"
                       variant="outline"
                       flex={{ base: "1", sm: "none" }}
                       onClick={Print_Bill}

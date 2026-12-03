@@ -1,22 +1,23 @@
 const MainPanel = {
   baseStyle: {
-    float: "right",
+    float: "none",
     maxWidth: "100%",
-    overflow: "auto",
+    minHeight: "100vh",
+    display: "flex",
+    flexDirection: "column",
+    minWidth: 0,
     position: "relative",
-    maxHeight: "100%",
-    transition: "all 0.33s cubic-bezier(0.685, 0.0473, 0.346, 1)",
-    transitionDuration: ".2s, .2s, .35s",
-    transitionProperty: "top, bottom, width",
-    transitionTimingFunction: "linear, linear, ease",
+    zIndex: 1,
+    overflow: "visible",
+    transition: "margin-left 0.3s ease, width 0.3s ease",
   },
   variants: {
-    main: (props) => ({
-      float: "right",
-    }),
-    rtl: (props) => ({
-      float: "left",
-    }),
+    main: {
+      float: "none",
+    },
+    rtl: {
+      float: "none",
+    },
   },
   defaultProps: {
     variant: "main",

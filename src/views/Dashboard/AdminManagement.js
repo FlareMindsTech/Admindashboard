@@ -22,7 +22,6 @@ import {
   Thead,
   Tr,
   useColorModeValue,
-  useToast,
   Heading,
   Badge,
   Text,
@@ -63,21 +62,22 @@ import {
   createAdmin,
   inActiveAdmin,
 } from "views/utils/axiosInstance";
+import useAppToast from "components/Toast/AppToast";
 
 // Main Admin Management Component
 function AdminManagement() {
   // Chakra color mode
-  const textColor = useColorModeValue("gray.700", "white");
-  const iconTeal = useColorModeValue("teal.300", "teal.300");
-  const iconBoxInside = useColorModeValue("white", "white");
-  const bgButton = useColorModeValue("gray.100", "gray.100");
-  const tableHeaderBg = useColorModeValue("gray.100", "gray.700");
+  const textColor = "#1e1b3a";
+  const iconTeal = "#7c3aed";
+  const iconBoxInside = "white";
+  const bgButton = "#f5f0ff";
+  const tableHeaderBg = "#f8f5ff";
 
   // Custom color theme
-  const customColor = " #0EA5E9";
-  const customHoverColor = "#5a189a";
+  const customColor = "#7c3aed";
+  const customHoverColor = "#5b21b6";
 
-  const toast = useToast();
+  const toast = useAppToast();
 
   const [adminData, setAdminData] = useState([]);
   const [filteredData, setFilteredData] = useState([]);
@@ -498,8 +498,6 @@ function AdminManagement() {
         ...(formData.password && { password: formData.password })
       };
 
-      console.log("Sending data to API:", adminDataToSend);
-
       let response;
       let successMessage;
 
@@ -599,26 +597,26 @@ function AdminManagement() {
     switch (status?.toLowerCase()) {
       case "active":
         return {
-          color: "white",
-          bg: "#9d4edd",
+          color: "#166534",
+          bg: "#dcfce7",
           icon: IoCheckmarkDoneCircleSharp
         };
       case "inactive":
         return {
-          color: "white",
-          bg: "red.500",
+          color: "#991b1b",
+          bg: "#fee2e2",
           icon: FaUserSlash
         };
       case "pending":
         return {
-          color: "white",
-          bg: "yellow.500",
+          color: "#92400e",
+          bg: "#fef3c7",
           icon: MdPerson
         };
       default:
         return {
-          color: "white",
-          bg: "#9d4edd",
+          color: "#5b21b6",
+          bg: "#f5f0ff",
           icon: IoCheckmarkDoneCircleSharp
         };
     }
@@ -658,57 +656,26 @@ function AdminManagement() {
   // Render Form View (Add/Edit)
   if (currentView === "add" || currentView === "edit") {
     return (
-      <Flex
-        flexDirection="column"
-        pt={{ base: "120px", md: "75px" }}
-        height="100vh"
-        overflow="auto"
-        css={{
-          '&::-webkit-scrollbar': {
-            width: '8px',
-          },
-          '&::-webkit-scrollbar-track': {
-            background: 'transparent',
-            borderRadius: '24px',
-          },
-          '&::-webkit-scrollbar-thumb': {
-            background: 'transparent',
-            borderRadius: '24px',
-            transition: 'background 0.3s ease',
-          },
-          '&:hover::-webkit-scrollbar-thumb': {
-            background: '#cbd5e1',
-          },
-          '&:hover::-webkit-scrollbar-thumb:hover': {
-            background: '#94a3b8',
-          },
-          // For Firefox
-          scrollbarWidth: 'thin',
-          scrollbarColor: 'transparent transparent',
-          '&:hover': {
-            scrollbarColor: '#cbd5e1 transparent',
-          },
-        }}
-      >
-        <Card bg="white" shadow="xl" height="100%" display="flex" flexDirection="column">
-          <CardHeader bg="white" flexShrink={0}>
-            <Flex align="center" mb={4}>
+      <Flex flexDirection="column" minW={0}>
+        <Card display="flex" flexDirection="column" p={0} overflow="hidden">
+          <CardHeader p={{ base: 4, md: 5 }} borderBottom="1px solid rgba(124, 58, 237, 0.12)">
+            <Flex align="center">
               <Button
                 variant="ghost"
                 leftIcon={<FaArrowLeft />}
                 onClick={handleBackToList}
-                mr={4}
+                mr={3}
                 color={customColor}
-                _hover={{ bg: `${customColor}10` }}
+                _hover={{ bg: "#f5f0ff" }}
               >
-
+                Back
               </Button>
-              <Heading size="md" color="gray.700">
+              <Heading size="md" color="#1e1b3a">
                 {currentView === "add" ? "Add New Admin" : "Edit Admin"}
               </Heading>
             </Flex>
           </CardHeader>
-          <CardBody bg="white" flex="1" overflow="auto">
+          <CardBody p={{ base: 4, md: 6 }}>
 
             {error && (
               <Text
@@ -904,20 +871,15 @@ function AdminManagement() {
               )}
             </SimpleGrid>
 
-            <Flex justify="flex-end" mt={6} flexShrink={0}>
+            <Flex justify="flex-end" mt={6} gap={3} flexWrap="wrap">
               <Button
                 variant="outline"
-                mr={3}
                 onClick={handleBackToList}
-                border="1px"
-                borderColor="gray.300"
               >
                 Cancel
               </Button>
               <Button
-                bg={customColor}
-                _hover={{ bg: customHoverColor }}
-                color="white"
+                variant="primary"
                 onClick={handleSubmit}
                 isLoading={loading}
               >
@@ -930,47 +892,14 @@ function AdminManagement() {
     );
   }
 
-  // Render List View with Fixed Layout
+  // Render List View
   return (
-    <Flex
-      flexDirection="column"
-      pt={{ base: "140px", md: "75px" }}
-      height={{ base: "auto", lg: "100vh" }}
-      minHeight="100vh"
-      overflowY="auto"
-      css={{
-        '&::-webkit-scrollbar': {
-          width: '8px',
-        },
-        '&::-webkit-scrollbar-track': {
-          background: 'transparent',
-          borderRadius: '24px',
-        },
-        '&::-webkit-scrollbar-thumb': {
-          background: 'transparent',
-          borderRadius: '24px',
-          transition: 'background 0.3s ease',
-        },
-        '&:hover::-webkit-scrollbar-thumb': {
-          background: '#cbd5e1',
-        },
-        '&:hover::-webkit-scrollbar-thumb:hover': {
-          background: '#94a3b8',
-        },
-        // For Firefox
-        scrollbarWidth: 'thin',
-        scrollbarColor: 'transparent transparent',
-        '&:hover': {
-          scrollbarColor: '#cbd5e1 transparent',
-        },
-      }}
-    >
-      {/* Fixed Statistics Cards */}
-      <Box mb="24px">
-        {/* Horizontal Cards Container */}
+    <Flex flexDirection="column" minW={0} gap="20px">
+      {/* Statistics / Filter Cards */}
+      <Box>
         <SimpleGrid
-          columns={{ base: 1, sm: 3 }}
-          spacing={{ base: 3, md: 4 }}
+          columns={{ base: 1, md: 3 }}
+          spacing="20px"
           w="100%"
         >
           {/* Total Admins Card */}
@@ -979,60 +908,39 @@ function AdminManagement() {
             cursor="pointer"
             onClick={() => handleCardClick("all")}
             border={activeFilter === "all" ? "2px solid" : "1px solid"}
-            borderColor={activeFilter === "all" ? customColor : `${customColor}30`}
-            transition="all 0.2s ease-in-out"
-            bg="white"
-            position="relative"
-            overflow="hidden"
+            borderColor={activeFilter === "all" ? customColor : "rgba(255, 255, 255, 0.85)"}
             w="100%"
-            _before={{
-              content: '""',
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background: `linear-gradient(135deg, ${customColor}15, transparent)`,
-              opacity: 0,
-              transition: "opacity 0.2s ease-in-out",
-            }}
-            _hover={{
-              transform: "translateY(-4px)",
-              shadow: "xl",
-              _before: {
-                opacity: 1,
-              },
-              borderColor: customColor,
-            }}
           >
-            <CardBody position="relative" zIndex={1} p={{ base: 3, md: 4 }}>
-              <Flex flexDirection="row" align="center" justify="space-between" w="100%">
+            <CardBody p={0}>
+              <Flex flexDirection="row" align="center" justify="space-between" w="100%" gap={3}>
                 <Stat me="auto">
                   <StatLabel
-                    fontSize={{ base: "sm", md: "md" }}
-                    color="gray.600"
-                    fontWeight="bold"
-                    pb="0px"
+                    fontSize="13px"
+                    color="#6b6890"
+                    fontWeight="600"
+                    pb="2px"
                   >
                     Total Admins
                   </StatLabel>
                   <Flex>
-                    <StatNumber fontSize={{ base: "lg", md: "xl" }} color={textColor}>
+                    <StatNumber fontSize="24px" fontWeight="700" color={textColor}>
                       {adminData.length}
                     </StatNumber>
                   </Flex>
                 </Stat>
                 <IconBox
-                  as="box"
-                  h={{ base: "35px", md: "45px" }}
-                  w={{ base: "35px", md: "45px" }}
-                  bg={customColor}
-                  transition="all 0.2s ease-in-out"
+                  as="div"
+                  h="46px"
+                  w="46px"
+                  borderRadius="14px"
+                  bg="linear-gradient(135deg, #7c3aed, #a855f7)"
+                  boxShadow="0 8px 18px rgba(124, 58, 237, 0.30)"
+                  flexShrink={0}
                 >
                   <Icon
                     as={FaUsers}
-                    h={{ base: "18px", md: "24px" }}
-                    w={{ base: "18px", md: "24px" }}
+                    h="20px"
+                    w="20px"
                     color="white"
                   />
                 </IconBox>
@@ -1046,63 +954,39 @@ function AdminManagement() {
             cursor="pointer"
             onClick={() => handleCardClick("Active")}
             border={activeFilter === "Active" ? "2px solid" : "1px solid"}
-            borderColor={activeFilter === "Active" ? customColor : `${customColor}30`}
-            transition="all 0.2s ease-in-out"
-            bg="white"
-            position="relative"
-            overflow="hidden"
+            borderColor={activeFilter === "Active" ? customColor : "rgba(255, 255, 255, 0.85)"}
             w="100%"
-            _before={{
-              content: '""',
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background: `linear-gradient(135deg, ${customColor}15, transparent)`,
-              opacity: 0,
-              transition: "opacity 0.2s ease-in-out",
-            }}
-            _hover={{
-              transform: "translateY(-4px)",
-              shadow: "xl",
-              _before: {
-                opacity: 1,
-              },
-              borderColor: customColor,
-            }}
           >
-            <CardBody position="relative" zIndex={1} p={{ base: 3, md: 4 }}>
-              <Flex flexDirection="row" align="center" justify="space-between" w="100%">
+            <CardBody p={0}>
+              <Flex flexDirection="row" align="center" justify="space-between" w="100%" gap={3}>
                 <Stat me="auto">
                   <StatLabel
-                    fontSize={{ base: "sm", md: "md" }}
-                    color="gray.600"
-                    fontWeight="bold"
+                    fontSize="13px"
+                    color="#6b6890"
+                    fontWeight="600"
                     pb="2px"
                   >
                     Active Admins
                   </StatLabel>
                   <Flex>
-                    <StatNumber fontSize={{ base: "lg", md: "xl" }} color={textColor}>
+                    <StatNumber fontSize="24px" fontWeight="700" color={textColor}>
                       {adminData.filter((a) => a.status === "Active").length}
                     </StatNumber>
                   </Flex>
                 </Stat>
                 <IconBox
-                  as="box"
-                  h={{ base: "35px", md: "45px" }}
-                  w={{ base: "35px", md: "45px" }}
-                  bg={customColor}
-                  transition="all 0.2s ease-in-out"
-                  _groupHover={{
-                    transform: "scale(1.1)",
-                  }}
+                  as="div"
+                  h="46px"
+                  w="46px"
+                  borderRadius="14px"
+                  bg="linear-gradient(135deg, #8b5cf6, #c084fc)"
+                  boxShadow="0 8px 18px rgba(124, 58, 237, 0.30)"
+                  flexShrink={0}
                 >
                   <Icon
                     as={IoCheckmarkDoneCircleSharp}
-                    h={{ base: "18px", md: "24px" }}
-                    w={{ base: "18px", md: "24px" }}
+                    h="20px"
+                    w="20px"
                     color="white"
                   />
                 </IconBox>
@@ -1110,69 +994,45 @@ function AdminManagement() {
             </CardBody>
           </Card>
 
-          {/* Super Admins Card */}
+          {/* Inactive Admins Card */}
           <Card
             minH="83px"
             cursor="pointer"
             onClick={() => handleCardClick("Inactive")}
             border={activeFilter === "Inactive" ? "2px solid" : "1px solid"}
-            borderColor={activeFilter === "Inactive" ? customColor : `${customColor}30`}
-            transition="all 0.2s ease-in-out"
-            bg="white"
-            position="relative"
-            overflow="hidden"
+            borderColor={activeFilter === "Inactive" ? customColor : "rgba(255, 255, 255, 0.85)"}
             w="100%"
-            _before={{
-              content: '""',
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background: `linear-gradient(135deg, ${customColor}15, transparent)`,
-              opacity: 0,
-              transition: "opacity 0.2s ease-in-out",
-            }}
-            _hover={{
-              transform: "translateY(-4px)",
-              shadow: "xl",
-              _before: {
-                opacity: 1,
-              },
-              borderColor: customColor,
-            }}
           >
-            <CardBody position="relative" zIndex={1} p={{ base: 3, md: 4 }}>
-              <Flex flexDirection="row" align="center" justify="space-between" w="100%">
+            <CardBody p={0}>
+              <Flex flexDirection="row" align="center" justify="space-between" w="100%" gap={3}>
                 <Stat me="auto">
                   <StatLabel
-                    fontSize={{ base: "sm", md: "md" }}
-                    color="gray.600"
-                    fontWeight="bold"
+                    fontSize="13px"
+                    color="#6b6890"
+                    fontWeight="600"
                     pb="2px"
                   >
                     Deleted Admins
                   </StatLabel>
                   <Flex>
-                    <StatNumber fontSize={{ base: "lg", md: "xl" }} color={textColor}>
+                    <StatNumber fontSize="24px" fontWeight="700" color={textColor}>
                       {adminData.filter((a) => a.status === "Inactive").length}
                     </StatNumber>
                   </Flex>
                 </Stat>
                 <IconBox
-                  as="box"
-                  h={{ base: "35px", md: "45px" }}
-                  w={{ base: "35px", md: "45px" }}
-                  bg={customColor}
-                  transition="all 0.2s ease-in-out"
-                  _groupHover={{
-                    transform: "scale(1.1)",
-                  }}
+                  as="div"
+                  h="46px"
+                  w="46px"
+                  borderRadius="14px"
+                  bg="linear-gradient(135deg, #6d28d9, #a855f7)"
+                  boxShadow="0 8px 18px rgba(124, 58, 237, 0.30)"
+                  flexShrink={0}
                 >
                   <Icon
                     as={MdAdminPanelSettings}
-                    h={{ base: "18px", md: "24px" }}
-                    w={{ base: "18px", md: "24px" }}
+                    h="20px"
+                    w="20px"
                     color="white"
                   />
                 </IconBox>
@@ -1184,12 +1044,12 @@ function AdminManagement() {
         {/* Success/Error Message Display */}
         {error && (
           <Text
-            color="red.500"
-            mb={4}
+            color="red.600"
+            mt={4}
             p={3}
             border="1px"
             borderColor="red.200"
-            borderRadius="md"
+            borderRadius="12px"
             bg="red.50"
           >
             {error}
@@ -1197,12 +1057,12 @@ function AdminManagement() {
         )}
         {success && (
           <Text
-            color="green.500"
-            mb={4}
+            color="green.700"
+            mt={4}
             p={3}
             border="1px"
             borderColor="green.200"
-            borderRadius="md"
+            borderRadius="12px"
             bg="green.50"
           >
             {success}
@@ -1210,8 +1070,8 @@ function AdminManagement() {
         )}
 
         {/* Active Filter Display */}
-        <Flex justify="space-between" align="center" mb={4}>
-          <Text fontSize="lg" fontWeight="bold" color={textColor}>
+        <Flex justify="space-between" align="center" mt={4} flexWrap="wrap" gap={2}>
+          <Text fontSize="md" fontWeight="700" color={textColor}>
             {activeFilter === "Active" && "Active Admins"}
             {activeFilter === "Inactive" && "Inactive Admins"}
             {activeFilter === "Deleted" && "Deleted Admins"}
@@ -1222,10 +1082,6 @@ function AdminManagement() {
               size="sm"
               variant="outline"
               onClick={() => setActiveFilter("all")}
-              border="1px"
-              borderColor={customColor}
-              color={customColor}
-              _hover={{ bg: customColor, color: "white" }}
             >
               Show All
             </Button>
@@ -1234,58 +1090,36 @@ function AdminManagement() {
       </Box>
 
       {/* Table Container */}
-      <Box
-        mt={4}
-        flex="1"
-        display="flex"
-        flexDirection="column"
-        p={2}
-        pt={0}
-        overflow="hidden"
-      >
-        {/* Table Card */}
+      <Box minW={0}>
         <Card
-          shadow="sm"
-          bg="white"
-          borderRadius="xl"
-          border="1px solid"
-          borderColor="gray.100"
+          p={0}
           display="flex"
           flexDirection="column"
-          height="100%"
-          minH="0"
+          overflow="hidden"
         >
-          {/* Table Header */}
+          {/* Table Header / Toolbar */}
           <CardHeader
-            p={4}
-            bg="white"
-            flexShrink={0}
+            p={{ base: "16px", md: "20px" }}
             borderBottom="1px solid"
-            borderColor="gray.100"
-            borderRadius="xl xl 0 0"
+            borderColor="rgba(124, 58, 237, 0.12)"
           >
-            <Flex justify="space-between" align="center" flexWrap="wrap" gap={4}>
+            <Flex justify="space-between" align="center" flexWrap="wrap" gap={3}>
               {/* Title */}
-              <Heading size="sm" fontWeight="bold" flexShrink={0} color="gray.700">
-                👤 Admins Table
+              <Heading size="sm" fontWeight="700" flexShrink={0} color="#1e1b3a">
+                Admins Table
               </Heading>
 
-              {/* Search Bar */}
-              <Flex align="center" flex="1" maxW="400px">
+              {/* Search Bar - Full width on mobile */}
+              <Flex align="center" flex={{ base: "1 1 100%", md: "1" }} maxW={{ base: "100%", md: "400px" }} order={{ base: 3, md: 2 }}>
                 <InputGroup size="sm" w="100%">
                   <InputLeftElement pointerEvents="none">
-                    <Icon as={FaSearch} color="gray.400" />
+                    <Icon as={FaSearch} color="#a29fc4" />
                   </InputLeftElement>
                   <Input
                     placeholder="Search by name, email, phone, or role..."
                     value={searchTerm}
                     onChange={handleSearchChange}
                     pl="36px"
-                    borderRadius="md"
-                    borderColor={`${customColor}50`}
-                    _hover={{ borderColor: customColor }}
-                    _focus={{ borderColor: customColor, boxShadow: `0 0 0 1px ${customColor}` }}
-                    bg="white"
                   />
                   {searchTerm && (
                     <InputRightElement>
@@ -1293,8 +1127,7 @@ function AdminManagement() {
                         size="xs"
                         variant="ghost"
                         onClick={handleClearSearch}
-                        color="gray.400"
-                        _hover={{ color: "gray.600" }}
+                        color="#6b6890"
                       >
                         ✕
                       </Button>
@@ -1305,370 +1138,200 @@ function AdminManagement() {
 
               {/* Add Admin Button */}
               <Button
-                bg={customColor}
-                _hover={{ bg: customHoverColor }}
-                color="white"
+                variant="primary"
                 onClick={handleAddAdmin}
                 fontSize="sm"
-                borderRadius="8px"
                 flexShrink={0}
+                order={{ base: 2, md: 3 }}
               >
                 + Add Admin
               </Button>
             </Flex>
           </CardHeader>
 
-          {/* Table Content Area - Scrollable Body with Fixed Header */}
-          <CardBody
-            bg="white"
-            borderRadius="0 0 xl xl"
-            flex="1"
-            display="flex"
-            flexDirection="column"
-            p={0}
-            overflow="hidden"
-          >
+          {/* Table Content Area */}
+          <CardBody p={0}>
             {tableLoading ? (
-              <Flex justify="center" align="center" py={10} flex="1">
+              <Flex justify="center" align="center" py={12}>
                 <Spinner size="xl" color={customColor} />
-                <Text ml={4}>Loading admins...</Text>
+                <Text ml={4} color="#6b6890">Loading admins...</Text>
               </Flex>
             ) : (
-              <Box flex="1" display="flex" flexDirection="column" overflow="hidden">
+              <Box>
                 {currentItems.length > 0 ? (
                   <>
-                    {/* Fixed Table Container - Exact height for 5 rows */}
-                    <Box
-                      flex="1"
-                      display="flex"
-                      flexDirection="column"
-                      height="auto"
-                      minH="0"
-                      overflow="hidden"
-                    >
-                      {/* Scrollable Table Area */}
-                      <Box
-                        flex="1"
-                        overflowY="auto"
-                        overflowX="auto"
-                        css={{
-                          '&::-webkit-scrollbar': {
-                            width: '4px',
-                            height: '4px',
-                          },
-                          '&::-webkit-scrollbar-track': {
-                            background: 'transparent',
-                          },
-                          '&::-webkit-scrollbar-thumb': {
-                            background: 'rgba(0,0,0,0.1)',
-                            borderRadius: '10px',
-                          },
-                          '@media screen and (max-width: 768px)': {
-                            '&::-webkit-scrollbar': {
-                              width: '2px',
-                              height: '2px',
-                            },
-                            '&::-webkit-scrollbar-thumb': {
-                              background: 'rgba(0,0,0,0.2)',
-                            },
-                          },
-                          '&:hover::-webkit-scrollbar-thumb': {
-                            background: 'rgba(0,0,0,0.2)',
-                          },
-                        }}
-                      >
-                        <Table variant="simple" size={{ base: "sm", md: "md" }} bg="transparent" minW={{ base: "800px", lg: "100%" }}>
-                          {/* Fixed Header */}
-                          <Thead>
-                            <Tr>
-                              <Th
-                                color="gray.100"
-                                borderColor={`${customColor}30`}
-                                position="sticky"
-                                top={0}
-                                bg={`${customColor}`}
-                                zIndex={10}
-                                fontWeight="bold"
-                                fontSize="sm"
-                                py={3}
-                                borderBottom="2px solid"
-                                borderBottomColor={`${customColor}50`}
-                              >
-                                Admin
-                              </Th>
-                              <Th
-                                color="gray.100"
-                                borderColor={`${customColor}30`}
-                                position="sticky"
-                                top={0}
-                                bg={`${customColor}`}
-                                zIndex={10}
-                                fontWeight="bold"
-                                fontSize="sm"
-                                py={3}
-                                borderBottom="2px solid"
-                                borderBottomColor={`${customColor}50`}
-                              >
-                                Email
-                              </Th>
-                              <Th
-                                color="gray.100"
-                                borderColor={`${customColor}30`}
-                                position="sticky"
-                                top={0}
-                                bg={`${customColor}`}
-                                zIndex={10}
-                                fontWeight="bold"
-                                fontSize="sm"
-                                py={3}
-                                borderBottom="2px solid"
-                                borderBottomColor={`${customColor}50`}
-                              >
-                                Role
-                              </Th>
-                              <Th
-                                color="gray.100"
-                                borderColor={`${customColor}30`}
-                                position="sticky"
-                                top={0}
-                                bg={`${customColor}`}
-                                zIndex={10}
-                                fontWeight="bold"
-                                fontSize="sm"
-                                py={3}
-                                borderBottom="2px solid"
-                                borderBottomColor={`${customColor}50`}
-                              >
-                                Status
-                              </Th>
-                              <Th
-                                color="gray.100"
-                                borderColor={`${customColor}30`}
-                                position="sticky"
-                                top={0}
-                                bg={`${customColor}`}
-                                zIndex={10}
-                                fontWeight="bold"
-                                fontSize="sm"
-                                py={3}
-                                borderBottom="2px solid"
-                                borderBottomColor={`${customColor}50`}
-                              >
-                                Actions
-                              </Th>
-                            </Tr>
-                          </Thead>
+                    <Box overflowX="auto" w="100%">
+                      <Table variant="simple" size={{ base: "sm", md: "md" }} bg="transparent" minW="640px">
+                        <Thead>
+                          <Tr>
+                            <Th>Admin</Th>
+                            <Th>Email</Th>
+                            <Th>Role</Th>
+                            <Th>Status</Th>
+                            <Th>Actions</Th>
+                          </Tr>
+                        </Thead>
 
-                          {/* Scrollable Body */}
-                          <Tbody bg="transparent">
-                            {displayItems.map((admin, index) => {
-                              // Handle empty rows
-                              if (admin.isEmpty) {
-                                return (
-                                  <Tr
-                                    key={admin._id}
-                                    bg="transparent"
-                                    height="60px"
-                                  >
-                                    <Td borderColor={`${customColor}20`} colSpan={5}>
-                                      <Box height="60px" />
-                                    </Td>
-                                  </Tr>
-                                );
-                              }
-
-                              const statusConfig = getStatusConfig(admin.status);
-                              const verification = getVerificationBadge(admin.isVerified);
+                        <Tbody bg="transparent">
+                          {displayItems.map((admin, index) => {
+                            if (admin.isEmpty) {
                               return (
-                                <Tr
-                                  key={admin._id || index}
-                                  bg="transparent"
-                                  _hover={{ bg: `${customColor}10` }}
-                                  borderBottom="1px"
-                                  borderColor={`${customColor}20`}
-                                  height="60px"
-                                >
-                                  <Td borderColor={`${customColor}20`}>
-                                    <Flex align="center">
-                                      {(() => {
-                                        const adminName = admin.name ||
-                                          (admin.firstName || admin.lastName ?
-                                            `${admin.firstName || ""} ${admin.lastName || ""}`.trim() :
-                                            "Unknown Admin");
-                                        return (
-                                          <>
-                                            <Avatar
-                                              size="sm"
-                                              name={adminName}
-                                              src={admin.profileImage}
-                                              mr={3}
-                                            />
-                                            <Box>
-                                              <Text fontWeight="medium">{adminName}</Text>
-                                            </Box>
-                                          </>
-                                        );
-                                      })()}
-                                    </Flex>
-                                  </Td>
-                                  <Td borderColor={`${customColor}20`}>
-                                    <Box>
-                                      <Text>{admin.email}</Text>
-                                    </Box>
-                                  </Td>
-                                  <Td borderColor={`${customColor}20`}>
-                                    <Badge
-                                      colorScheme={
-                                        admin.role === "super admin" ? "purple" :
-                                          admin.role === "admin" ? "blue" : "gray"
-                                      }
-                                      px={3}
-                                      py={1}
-                                      borderRadius="full"
-                                      fontSize="sm"
-                                      fontWeight="bold"
-                                    >
-                                      {admin.role || "admin"}
-                                    </Badge>
-                                  </Td>
-                                  <Td borderColor={`${customColor}20`}>
-                                    <Badge
-                                      bg={statusConfig.bg}
-                                      color={statusConfig.color}
-                                      px={3}
-                                      py={1}
-                                      borderRadius="full"
-                                      fontSize="sm"
-                                      fontWeight="bold"
-                                      display="flex"
-                                      alignItems="center"
-                                      gap={2}
-                                      width="fit-content"
-                                    >
-                                      <Icon as={statusConfig.icon} boxSize={3} />
-                                      {admin.status || "active"}
-                                    </Badge>
-                                  </Td>
-                                  <Td borderColor={`${customColor}20`}>
-                                    <Flex gap={2}>
-                                      <IconButton
-                                        aria-label="Edit admin"
-                                        icon={<FaEdit />}
-                                        bg="white"
-                                        color={customColor}
-                                        border="1px"
-                                        borderColor={customColor}
-                                        _hover={{ bg: customColor, color: "white" }}
-                                        size="sm"
-                                        onClick={() => handleEditAdmin(admin)}
-                                        isDisabled={admin.role === "super admin" && admin._id !== currentUser._id}
-                                        title={admin.role === "super admin" && admin._id !== currentUser._id ? "Cannot edit other super admins" : "Edit admin"}
-                                      />
-                                      {admin.status === "Active" && admin._id !== currentUser._id && (
-                                        <IconButton
-                                          aria-label="Delete admin"
-                                          icon={<FaUserSlash />}
-                                          bg="white"
-                                          color="red.500"
-                                          border="1px"
-                                          borderColor="red.500"
-                                          _hover={{ bg: "red.500", color: "white" }}
-                                          size="sm"
-                                          onClick={() => handleDeleteAdmin(admin)}
-                                          title="Delete admin"
-                                        />
-                                      )}
-                                    </Flex>
+                                <Tr key={admin._id} bg="transparent" height="60px" _hover={{ bg: "transparent" }}>
+                                  <Td colSpan={5}>
+                                    <Box height="44px" />
                                   </Td>
                                 </Tr>
                               );
-                            })}
-                          </Tbody>
-                        </Table>
-                      </Box>
+                            }
+
+                            const statusConfig = getStatusConfig(admin.status);
+                            return (
+                              <Tr key={admin._id || index} height="60px">
+                                <Td>
+                                  <Flex align="center">
+                                    {(() => {
+                                      const adminName = admin.name ||
+                                        (admin.firstName || admin.lastName ?
+                                          `${admin.firstName || ""} ${admin.lastName || ""}`.trim() :
+                                          "Unknown Admin");
+                                      return (
+                                        <>
+                                          <Avatar
+                                            size="sm"
+                                            name={adminName}
+                                            src={admin.profileImage}
+                                            bg="linear-gradient(135deg, #7c3aed, #a855f7)"
+                                            color="white"
+                                            mr={3}
+                                          />
+                                          <Text fontWeight="600" color="#1e1b3a">{adminName}</Text>
+                                        </>
+                                      );
+                                    })()}
+                                  </Flex>
+                                </Td>
+                                <Td color="#6b6890">
+                                  <Text>{admin.email}</Text>
+                                </Td>
+                                <Td>
+                                  <Badge
+                                    bg="#f5f0ff"
+                                    color="#5b21b6"
+                                    px={3}
+                                    py={1}
+                                    borderRadius="full"
+                                    fontSize="xs"
+                                    fontWeight="600"
+                                  >
+                                    {admin.role || "admin"}
+                                  </Badge>
+                                </Td>
+                                <Td>
+                                  <Badge
+                                    bg={statusConfig.bg}
+                                    color={statusConfig.color}
+                                    px={3}
+                                    py={1}
+                                    borderRadius="full"
+                                    fontSize="xs"
+                                    fontWeight="600"
+                                    display="inline-flex"
+                                    alignItems="center"
+                                    gap={1.5}
+                                  >
+                                    <Icon as={statusConfig.icon} boxSize={3} />
+                                    {admin.status || "active"}
+                                  </Badge>
+                                </Td>
+                                <Td>
+                                  <Flex gap={2}>
+                                    <IconButton
+                                      aria-label="Edit admin"
+                                      icon={<FaEdit />}
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => handleEditAdmin(admin)}
+                                      isDisabled={admin.role === "super admin" && admin._id !== currentUser._id}
+                                      title={admin.role === "super admin" && admin._id !== currentUser._id ? "Cannot edit other super admins" : "Edit admin"}
+                                    />
+                                    {admin.status === "Active" && admin._id !== currentUser._id && (
+                                      <IconButton
+                                        aria-label="Delete admin"
+                                        icon={<FaUserSlash />}
+                                        bg="rgba(255,255,255,0.8)"
+                                        color="red.500"
+                                        border="1px"
+                                        borderColor="red.300"
+                                        _hover={{ bg: "red.500", color: "white", borderColor: "red.500" }}
+                                        size="sm"
+                                        onClick={() => handleDeleteAdmin(admin)}
+                                        title="Delete admin"
+                                      />
+                                    )}
+                                  </Flex>
+                                </Td>
+                              </Tr>
+                            );
+                          })}
+                        </Tbody>
+                      </Table>
                     </Box>
 
-                    {/* Pagination Bar - Positioned at bottom right corner */}
+                    {/* Pagination Bar */}
                     {currentItems.length > 0 && (
                       <Box
-                        flexShrink={0}
                         p="16px"
                         borderTop="1px solid"
-                        borderColor={`${customColor}20`}
-                        bg="transparent"
+                        borderColor="rgba(124, 58, 237, 0.12)"
                       >
                         <Flex
-                          justify="flex-end" // Align to the right
+                          justify="space-between"
                           align="center"
+                          flexWrap="wrap"
                           gap={3}
                         >
-                          {/* Page Info */}
-                          <Text fontSize="sm" color="gray.600" display={{ base: "none", sm: "block" }}>
+                          <Text fontSize="sm" color="#6b6890">
                             Showing {indexOfFirstItem + 1}-{Math.min(indexOfLastItem, filteredData.length)} of {filteredData.length} admins
                           </Text>
 
-                          {/* Pagination Controls */}
                           <Flex align="center" gap={2}>
                             <Button
                               size="sm"
+                              variant="outline"
                               onClick={handlePrevPage}
                               isDisabled={currentPage === 1}
                               leftIcon={<FaChevronLeft />}
-                              bg="white"
-                              color={customColor}
-                              border="1px"
-                              borderColor={customColor}
-                              _hover={{ bg: customColor, color: "white" }}
-                              _disabled={{
-                                opacity: 0.5,
-                                cursor: "not-allowed",
-                                bg: "gray.100",
-                                color: "gray.400",
-                                borderColor: "gray.300"
-                              }}
                             >
                               <Text display={{ base: "none", sm: "block" }}>Previous</Text>
                             </Button>
 
-                            {/* Page Number Display */}
                             <Flex
                               align="center"
                               gap={2}
-                              bg={`${customColor}10`}
+                              bg="#f5f0ff"
                               px={3}
                               py={1}
-                              borderRadius="6px"
-                              minW="80px"
+                              borderRadius="10px"
+                              minW="72px"
                               justify="center"
                             >
                               <Text fontSize="sm" fontWeight="bold" color={customColor}>
                                 {currentPage}
                               </Text>
-                              <Text fontSize="sm" color="gray.500">
+                              <Text fontSize="sm" color="#a29fc4">
                                 /
                               </Text>
-                              <Text fontSize="sm" color="gray.600" fontWeight="medium">
+                              <Text fontSize="sm" color="#6b6890" fontWeight="600">
                                 {totalPages}
                               </Text>
                             </Flex>
 
                             <Button
                               size="sm"
+                              variant="outline"
                               onClick={handleNextPage}
                               isDisabled={currentPage === totalPages}
                               rightIcon={<FaChevronRight />}
-                              bg="white"
-                              color={customColor}
-                              border="1px"
-                              borderColor={customColor}
-                              _hover={{ bg: customColor, color: "white" }}
-                              _disabled={{
-                                opacity: 0.5,
-                                cursor: "not-allowed",
-                                bg: "gray.100",
-                                color: "gray.400",
-                                borderColor: "gray.300"
-                              }}
                             >
                               <Text display={{ base: "none", sm: "block" }}>Next</Text>
                             </Button>
@@ -1679,16 +1342,15 @@ function AdminManagement() {
                   </>
                 ) : (
                   <Flex
-                    height="200px"
+                    minH="200px"
                     justify="center"
                     align="center"
+                    m={4}
                     border="1px dashed"
-                    borderColor={`${customColor}30`}
-                    borderRadius="md"
-                    flex="1"
-                    bg="transparent"
+                    borderColor="rgba(124, 58, 237, 0.25)"
+                    borderRadius="16px"
                   >
-                    <Text textAlign="center" color="gray.500" fontSize="lg">
+                    <Text textAlign="center" color="#6b6890" fontSize="md">
                       {dataLoaded
                         ? adminData.length === 0
                           ? "No admins found."

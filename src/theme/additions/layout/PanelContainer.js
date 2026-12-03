@@ -1,7 +1,12 @@
 const PanelContainer = {
   baseStyle: {
-    p: "30px 15px",
-    minHeight: "calc(100vh - 123px)",
+    flex: "1",
+    width: "100%",
+    maxWidth: "1600px",
+    marginLeft: "auto",
+    marginRight: "auto",
+    minWidth: 0,
+    p: { base: "16px 12px", lg: "24px" },
   },
 };
 

@@ -1,5 +1,4 @@
 /* eslint-disable */
-import { HamburgerIcon } from "@chakra-ui/icons";
 import {
   Box,
   Button,
@@ -9,11 +8,7 @@ import {
   DrawerContent,
   DrawerOverlay,
   Flex,
-  Stack,
   Text,
-  useColorMode,
-  useColorModeValue,
-  useDisclosure,
   AlertDialog,
   AlertDialogBody,
   AlertDialogFooter,
@@ -21,40 +16,65 @@ import {
   AlertDialogContent,
   AlertDialogOverlay,
   useToast,
-  Image,
 } from "@chakra-ui/react";
-import IconBox from "components/Icons/IconBox";
-import {
-  renderThumbDark,
-  renderThumbLight,
-  renderTrack,
-  renderTrackRTL,
-  renderView,
-  renderViewRTL,
-} from "components/Scrollbar/Scrollbar";
-import { HSeparator } from "components/Separator/Separator";
-import { SidebarHelp } from "components/Sidebar/SidebarHelp";
+import { GLASS_SURFACE_PROPS } from "components/Layout/GlassBackdrop";
+import AadviLogo from "assets/img/Aadvi-logo.391cb09fed9e3ccf27bb.png";
 import React, { useRef, useState } from "react";
-import { Scrollbars } from "react-custom-scrollbars";
 import { NavLink } from "react-router-dom";
-// import FlareMindslogo from "assets/img/fm logo.png"; // REMOVED
+import { removeAuthStorage } from "views/utils/axiosInstance";
+
+const renderNavIcon = (icon) => (
+  <Flex w="18px" h="18px" align="center" justify="center" flexShrink={0}>
+    {React.isValidElement(icon)
+      ? React.cloneElement(icon, { color: "currentColor", w: "18px", h: "18px" })
+      : icon}
+  </Flex>
+);
+
+const BrandHeader = ({ logo }) => (
+  <Flex align="center" gap="10px" px="20px" pt="22px" pb="14px">
+    <Flex
+      w="42px"
+      h="42px"
+      borderRadius="full"
+      bg="rgba(255, 255, 255, 0.95)"
+      border="1px solid rgba(124, 58, 237, 0.18)"
+      align="center"
+      justify="center"
+      boxShadow="0 6px 16px rgba(124, 58, 237, 0.22)"
+      overflow="hidden"
+      p="2px"
+      flexShrink={0}
+    >
+      {logo || (
+        <Box
+          as="img"
+          src={AadviLogo}
+          alt="Label Aadvi"
+          w="100%"
+          h="100%"
+          objectFit="contain"
+        />
+      )}
+    </Flex>
+    <Box lineHeight="1.15">
+      <Text fontSize="18px" fontWeight="800" letterSpacing="-0.02em" color="#1e1b3a">
+        Label{" "}
+        <Text as="span" color="#7c3aed">
+          Aadvi
+        </Text>
+      </Text>
+      <Text fontSize="10px" fontWeight="600" letterSpacing="0.08em" textTransform="uppercase" color="#a29fc4">
+        Designer Studio
+      </Text>
+    </Box>
+  </Flex>
+);
 
 function Sidebar(props) {
-  const { sidebarVariant, logo, routes } = props;
+  const { routes, logo } = props;
   const mainPanel = React.useRef();
-  const variantChange = "0.2s linear";
 
-  // ... (keeping existing color variables)
-  const activeBg = useColorModeValue("#0ea5e9", "#0ea5e9"); // ElectroMart Blue
-  const inactiveBg = useColorModeValue("white", "navy.700");
-  const activeColor = useColorModeValue("white", "white"); // White text when active
-  const inactiveColor = useColorModeValue("gray.600", "gray.300");
-  const sidebarActiveShadow = "0px 7px 11px rgba(0, 0, 0, 0.04)";
-  const sidebarBg = useColorModeValue("white", "navy.800");
-  const sidebarRadius = "20px";
-  const sidebarMargins = "0px";
-
-  // ... (keeping existing state and handlers)
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
   const [isSigninPromptOpen, setIsSigninPromptOpen] = useState(false);
   const logoutCancelRef = useRef();
@@ -69,8 +89,7 @@ function Sidebar(props) {
   const handleConfirmLogout = () => {
     try {
       closeLogout();
-      localStorage.clear();
-      sessionStorage.clear();
+      removeAuthStorage();
       toast({
         title: "Logged out successfully",
         description: "Redirecting to the sign-in page...",
@@ -97,45 +116,34 @@ function Sidebar(props) {
     window.location.replace(`${base}#/auth/signin`);
   };
 
-  const createLinks = (routes) =>
-    routes.map((prop, key) => {
+  const handleLogoutClick = () => {
+    const user = localStorage.getItem("user") || sessionStorage.getItem("user");
+    if (!user) {
+      openSigninPrompt();
+      return;
+    }
+    openLogout();
+  };
+
+  const navRoutes = routes.filter((r) => r.path !== "/logout");
+  const logoutRoute = routes.find((r) => r.path === "/logout");
+
+  const createLinks = (routeList) =>
+    routeList.map((prop, key) => {
       if (prop.redirect) return null;
 
       if (prop.category) {
         return (
           <React.Fragment key={key}>
             <Text
-              color={activeColor}
-              fontWeight="bold"
-              mb={{ 
-                base: "4px",
-                sm: "5px",
-                md: "6px",
-                lg: "6px",
-                xl: "6px"
-              }}
-              mx="auto"
-              ps={{ 
-                base: "8px",
-                sm: "9px",
-                md: "10px",
-                lg: "12px",
-                xl: "16px"
-              }}
-              py={{
-                base: "8px",
-                sm: "10px",
-                md: "12px",
-                lg: "12px",
-                xl: "12px"
-              }}
-              fontSize={{
-                base: "xs",
-                sm: "sm",
-                md: "sm",
-                lg: "sm",
-                xl: "sm"
-              }}
+              fontSize="11px"
+              fontWeight="700"
+              letterSpacing="0.1em"
+              color="#a29fc4"
+              textTransform="uppercase"
+              px="12px"
+              pt="10px"
+              pb="8px"
             >
               {document.documentElement.dir === "rtl" ? prop.rtlName : prop.name}
             </Text>
@@ -146,312 +154,164 @@ function Sidebar(props) {
 
       if (!prop.icon) return null;
 
-      // If logout route, intercept and show dialogs
-      if (prop.path === "/logout") {
-        return (
-          <Button
-            key={key}
-            boxSize="initial"
-            justifyContent="flex-start"
-            alignItems="center"
-            mb={{ base: "4px", sm: "5px", md: "6px", lg: "6px", xl: "6px" }}
-            mx={{ base: "auto", sm: "auto", md: "auto", lg: "auto", xl: "auto" }}
-            ps={{ base: "8px", sm: "9px", md: "10px", lg: "12px", xl: "16px" }}
-            py={{ base: "8px", sm: "10px", md: "12px", lg: "12px", xl: "12px" }}
-            borderRadius="15px"
-            w="100%"
-            bg={"transparent"}
-            color={inactiveColor}
-            boxShadow={"none"}
-            _hover={{ bg: "gray.50" }}
-            _active={{ bg: activeBg, transform: "none", borderColor: "transparent" }}
-            _focus={{ boxShadow: "none" }}
-            _focusVisible={{ boxShadow: "0 0 0 2px rgba(123, 44, 191, 0.4)" }}
-            onClick={() => {
-              const user = localStorage.getItem("user") || sessionStorage.getItem("user");
-              if (!user) {
-                openSigninPrompt();
-                return;
+      return (
+        <NavLink to={prop.layout + prop.path} key={key} style={{ textDecoration: "none" }}>
+          {({ isActive }) => (
+            <Flex
+              align="center"
+              gap="12px"
+              h="44px"
+              px="12px"
+              borderRadius="14px"
+              mb="4px"
+              w="100%"
+              cursor="pointer"
+              fontWeight={isActive ? "600" : "500"}
+              fontSize="14px"
+              bg={isActive ? "linear-gradient(135deg, #7c3aed, #a855f7)" : "transparent"}
+              color={isActive ? "#ffffff" : "#6b6890"}
+              boxShadow={isActive ? "0 8px 20px rgba(124, 58, 237, 0.35)" : "none"}
+              transition="all 0.2s ease"
+              _hover={
+                isActive
+                  ? { bg: "linear-gradient(135deg, #7c3aed, #a855f7)", color: "#ffffff" }
+                  : { bg: "#f5f0ff", color: "#5b21b6", transform: "translateX(2px)" }
               }
-              openLogout();
-            }}
-          >
-            <Flex>
-              <IconBox
-                bg={inactiveBg}
-                color={"gray.500"}
-                h={{ base: "24px", sm: "26px", md: "28px", lg: "30px", xl: "30px" }}
-                w={{ base: "24px", sm: "26px", md: "28px", lg: "30px", xl: "30px" }}
-                me={{ base: "8px", sm: "10px", md: "12px", lg: "12px", xl: "12px" }}
-                transition="all 0.2s ease-in-out"
-              >
-                {prop.icon}
-              </IconBox>
-              <Text my="auto" fontSize={{ base: "xs", sm: "sm", md: "sm", lg: "sm", xl: "sm" }}>
+            >
+              {renderNavIcon(prop.icon)}
+              <Text noOfLines={1} fontSize="14px">
                 {document.documentElement.dir === "rtl" ? prop.rtlName : prop.name}
               </Text>
             </Flex>
-          </Button>
-        );
-      }
-
-      return (
-        <NavLink to={prop.layout + prop.path} key={key}>
-          {({ isActive }) => (
-            <Button
-              boxSize="initial"
-              justifyContent="flex-start"
-              alignItems="center"
-              mb={{ 
-                base: "4px",
-                sm: "5px",
-                md: "6px",
-                lg: "6px",
-                xl: "6px"
-              }}
-              mx={{ 
-                base: "auto",
-                sm: "auto",
-                md: "auto",
-                lg: "auto",
-                xl: "auto"
-              }}
-              ps={{ 
-                base: "8px",
-                sm: "9px",
-                md: "10px",
-                lg: "12px",
-                xl: "16px"
-              }}
-              py={{
-                base: "8px",
-                sm: "10px",
-                md: "12px",
-                lg: "12px",
-                xl: "12px"
-              }}
-              borderRadius="15px"
-              w="100%"
-              bg={isActive ? activeBg : "transparent"}
-              color={isActive ? activeColor : inactiveColor}
-              boxShadow={isActive ? sidebarActiveShadow : "none"}
-              _hover={{
-                bg: isActive ? activeBg : "gray.50",
-              }}
-              _active={{
-                bg: activeBg,
-                transform: "none",
-                borderColor: "transparent",
-              }}
-              _focus={{ boxShadow: "none" }}
-              _focusVisible={{ boxShadow: "0 0 0 2px rgba(123, 44, 191, 0.4)" }}
-            >
-              <Flex>
-                <IconBox
-                  bg={isActive ? "white" : inactiveBg} // White background when active
-                  color={isActive ? "#7b2cbf" : "gray.500"} // Purple icon when active, gray when inactive
-                  h={{
-                    base: "24px",
-                    sm: "26px",
-                    md: "28px",
-                    lg: "30px",
-                    xl: "30px"
-                  }}
-                  w={{
-                    base: "24px",
-                    sm: "26px",
-                    md: "28px",
-                    lg: "30px",
-                    xl: "30px"
-                  }}
-                  me={{
-                    base: "8px",
-                    sm: "10px",
-                    md: "12px",
-                    lg: "12px",
-                    xl: "12px"
-                  }}
-                  transition="all 0.2s ease-in-out"
-                >
-                  {prop.icon}
-                </IconBox>
-                <Text my="auto" fontSize={{
-                  base: "xs",
-                  sm: "sm",
-                  md: "sm",
-                  lg: "sm",
-                  xl: "sm"
-                }}>
-                  {document.documentElement.dir === "rtl"
-                    ? prop.rtlName
-                    : prop.name}
-                </Text>
-              </Flex>
-            </Button>
           )}
         </NavLink>
       );
     });
 
-  const links = <>{createLinks(routes)}</>;
-
-  const brand = (
-    <Box pt={{
-      base: "15px",
-      sm: "20px",
-      md: "25px",
-      lg: "25px",
-      xl: "25px"
-    }} mb={{
-      base: "8px",
-      sm: "10px",
-      md: "12px",
-      lg: "12px",
-      xl: "12px"
-    }}>
-      {/* Replaced Logo with Text Brand */}
-      <Flex align="center" justify="center">
-        <Text fontSize="2xl" fontWeight="800" color="#0f172a" letterSpacing="tight">
-          Electro<Text as="span" color="#0ea5e9">Mart</Text>
-        </Text>
-      </Flex>
-      <HSeparator my={{
-        base: "20px",
-        sm: "22px",
-        md: "24px",
-        lg: "26px",
-        xl: "26px"
-      }} />
-    </Box>
-  );
-
   return (
     <Box ref={mainPanel}>
-      {/* Desktop Sidebar */}
-      <Box
-        display={{ 
-          base: "none",
-          sm: "none",
-          md: "none",
-          lg: "block",
-          xl: "block"
-        }}
+      {/* Desktop Floating Glass Sidebar (>=1024px) */}
+      <Flex
+        as="aside"
+        display={{ base: "none", lg: "flex" }}
+        flexDirection="column"
         position="fixed"
-        top={{
-          base: "40px",
-          sm: "45px",
-          md: "50px",
-          lg: "50px",
-          xl: "50px"
-        }}
-        left={{
-          base: "12px",
-          sm: "14px",
-          md: "16px",
-          lg: "16px",
-          xl: "16px"
-        }}
-        zIndex="9999"
+        top="16px"
+        bottom="16px"
+        left="16px"
+        w="248px"
+        zIndex={30}
+        {...GLASS_SURFACE_PROPS}
       >
-        <Box
-          bg={sidebarBg}
-          transition={variantChange}
-          w={{
-            base: "240px",
-            sm: "250px",
-            md: "260px",
-            lg: "250px",
-            xl: "260px"
-          }}
-          maxW={{
-            base: "240px",
-            sm: "250px",
-            md: "260px",
-            lg: "260px",
-            xl: "260px"
-          }}
-          h={{
-            base: "calc(100vh - 60px)",
-            sm: "calc(100vh - 65px)",
-            md: "calc(100vh - 66px)",
-            lg: "calc(100vh - 66px)",
-            xl: "calc(100vh - 66px)"
-          }}
-          ps={{
-            base: "15px",
-            sm: "18px",
-            md: "20px",
-            lg: "20px",
-            xl: "20px"
-          }}
-          pe={{
-            base: "15px",
-            sm: "18px",
-            md: "20px",
-            lg: "20px",
-            xl: "20px"
-          }}
-          m={sidebarMargins}
-          filter="drop-shadow(1px 5px 14px rgba(0, 0, 0, 0.05))"
-          borderRadius={sidebarRadius}
-          display="flex"
-          flexDirection="column"
-        >
-          <Box flex="1" display="flex" flexDirection="column" overflow="hidden">
-            <Box>{brand}</Box>
-            <Stack direction="column" mb={{
-              base: "30px",
-              sm: "35px",
-              md: "40px",
-              lg: "40px",
-              xl: "40px"
-            }} flex="1" overflow="hidden">
-              <Box overflow="hidden" flex="1">
-                {links}
-              </Box>
-            </Stack>
-          </Box>
-          <Box 
-            textAlign="center"
-            py={{ base: "10px", md: "12px" }}
-            fontSize={{ base: "11px", sm: "12px", md: "13px" }}
-            color="#888"
-            flexShrink={0}
+        <BrandHeader logo={logo} />
+
+        <Box flex="1" px="12px" py="8px" overflowY="auto">
+          <Text
+            fontSize="11px"
+            fontWeight="700"
+            letterSpacing="0.1em"
+            color="#a29fc4"
+            textTransform="uppercase"
+            px="12px"
+            pt="10px"
+            pb="8px"
           >
-            {/* Removed FlareMinds branding */}
-            <Text>© 2025 <strong>ElectroMart Admin</strong></Text>
-          </Box>
+            Menu
+          </Text>
+          {createLinks(navRoutes)}
         </Box>
-      </Box>
-      {/* Sign-in prompt dialog (when user clicks Logout but not logged in) */}
-      <AlertDialog isOpen={isSigninPromptOpen} leastDestructiveRef={signinCancelRef} onClose={closeSigninPrompt} isCentered>
-        <AlertDialogOverlay>
-          <AlertDialogContent>
-            <AlertDialogHeader fontSize="lg" fontWeight="bold" color="#0ea5e9">
+
+        {logoutRoute && (
+          <Button
+            variant="ghost"
+            justifyContent="flex-start"
+            alignItems="center"
+            gap="12px"
+            h="42px"
+            mx="12px"
+            mb="14px"
+            px="12px"
+            borderRadius="12px"
+            color="#6b6890"
+            fontWeight="500"
+            fontSize="14px"
+            bg="transparent"
+            _hover={{ bg: "#fef2f2", color: "#b91c1c" }}
+            _active={{ bg: "#fee2e2", color: "#b91c1c" }}
+            _focus={{ boxShadow: "0 0 0 3px rgba(124, 58, 237, 0.2)" }}
+            onClick={handleLogoutClick}
+          >
+            {renderNavIcon(logoutRoute.icon)}
+            <Text fontSize="14px">
+              {document.documentElement.dir === "rtl" ? logoutRoute.rtlName : "Sign out"}
+            </Text>
+          </Button>
+        )}
+      </Flex>
+
+      {/* Sign-in prompt dialog */}
+      <AlertDialog
+        isOpen={isSigninPromptOpen}
+        leastDestructiveRef={signinCancelRef}
+        onClose={closeSigninPrompt}
+        isCentered
+      >
+        <AlertDialogOverlay bg="rgba(30, 27, 58, 0.35)" backdropFilter="blur(4px)">
+          <AlertDialogContent
+            bg="rgba(255, 255, 255, 0.88)"
+            backdropFilter="blur(20px) saturate(160%)"
+            borderRadius="20px"
+            border="1px solid rgba(255, 255, 255, 0.9)"
+            boxShadow="0 20px 50px rgba(124, 58, 237, 0.20)"
+            mx="12px"
+          >
+            <AlertDialogHeader fontSize="lg" fontWeight="bold" color="#1e1b3a">
               Not signed in
             </AlertDialogHeader>
-            <AlertDialogBody>
+            <AlertDialogBody color="#6b6890">
               You are not signed in yet. Do you want to go to the Sign-in page?
             </AlertDialogBody>
             <AlertDialogFooter>
-              <Button ref={signinCancelRef} onClick={closeSigninPrompt} variant="ghost">Cancel</Button>
-              <Button colorScheme="purple" onClick={handleGoToSignIn} ml={3}>Go to Sign In</Button>
+              <Button ref={signinCancelRef} onClick={closeSigninPrompt} variant="ghost">
+                Cancel
+              </Button>
+              <Button variant="primary" onClick={handleGoToSignIn} ml={3}>
+                Go to Sign In
+              </Button>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialogOverlay>
       </AlertDialog>
 
-      {/* Logout confirmation dialog (desktop) */}
-      <AlertDialog isOpen={isLogoutOpen} leastDestructiveRef={logoutCancelRef} onClose={closeLogout} isCentered>
-        <AlertDialogOverlay>
-          <AlertDialogContent>
-            <AlertDialogHeader fontSize="lg" fontWeight="bold" color=" #0EA5E9">
+      {/* Logout confirmation dialog */}
+      <AlertDialog
+        isOpen={isLogoutOpen}
+        leastDestructiveRef={logoutCancelRef}
+        onClose={closeLogout}
+        isCentered
+      >
+        <AlertDialogOverlay bg="rgba(30, 27, 58, 0.35)" backdropFilter="blur(4px)">
+          <AlertDialogContent
+            bg="rgba(255, 255, 255, 0.88)"
+            backdropFilter="blur(20px) saturate(160%)"
+            borderRadius="20px"
+            border="1px solid rgba(255, 255, 255, 0.9)"
+            boxShadow="0 20px 50px rgba(124, 58, 237, 0.20)"
+            mx="12px"
+          >
+            <AlertDialogHeader fontSize="lg" fontWeight="bold" color="#1e1b3a">
               Confirm Logout
             </AlertDialogHeader>
-            <AlertDialogBody>Are you sure you want to log out?</AlertDialogBody>
+            <AlertDialogBody color="#6b6890">
+              Are you sure you want to log out?
+            </AlertDialogBody>
             <AlertDialogFooter>
-              <Button ref={logoutCancelRef} onClick={closeLogout} variant="ghost">Cancel</Button>
-              <Button colorScheme="red" onClick={handleConfirmLogout} ml={3}>Sign Out</Button>
+              <Button ref={logoutCancelRef} onClick={closeLogout} variant="ghost">
+                Cancel
+              </Button>
+              <Button colorScheme="red" onClick={handleConfirmLogout} ml={3}>
+                Sign Out
+              </Button>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialogOverlay>
@@ -460,12 +320,10 @@ function Sidebar(props) {
   );
 }
 
-// ✅ Responsive Sidebar - FIXED VERSION
 export function SidebarResponsive(props) {
-  const { logo, routes, hamburgerColor, isOpen, onOpen, onClose } = props;
+  const { routes, isOpen, onClose, logo } = props;
   const mainPanel = React.useRef();
 
-  // Logout / signin state for responsive drawer
   const [isLogoutOpenResp, setIsLogoutOpenResp] = useState(false);
   const [isSigninPromptOpenResp, setIsSigninPromptOpenResp] = useState(false);
   const logoutCancelRefResp = useRef();
@@ -481,8 +339,7 @@ export function SidebarResponsive(props) {
     try {
       closeLogoutResp();
       if (onClose) onClose();
-      localStorage.clear();
-      sessionStorage.clear();
+      removeAuthStorage();
       toastResp({
         title: "Logged out successfully",
         description: "Redirecting to the sign-in page...",
@@ -510,383 +367,219 @@ export function SidebarResponsive(props) {
     window.location.replace(`${base}#/auth/signin`);
   };
 
-  const activeBg = useColorModeValue(" #0EA5E9", " #0EA5E9"); // Purple background when active
-  const inactiveBg = useColorModeValue("white", "navy.700");
-  const activeColor = useColorModeValue("white", "white"); // White text when active
-  const inactiveColor = useColorModeValue("gray.600", "gray.300");
-  const sidebarActiveShadow = useColorModeValue(
-    "0px 7px 11px rgba(0, 0, 0, 0.04)",
-    "none"
-  );
-  const sidebarBackgroundColor = useColorModeValue("white", "navy.800");
+  const handleLogoutClickResp = () => {
+    const user = localStorage.getItem("user") || sessionStorage.getItem("user");
+    if (!user) {
+      openSigninPromptResp();
+      return;
+    }
+    openLogoutResp();
+  };
 
-  const createLinks = (routes) =>
-    routes.map((prop, key) => {
+  const navRoutes = routes.filter((r) => r.path !== "/logout");
+  const logoutRoute = routes.find((r) => r.path === "/logout");
+
+  const createLinks = (routeList) =>
+    routeList.map((prop, key) => {
       if (prop.redirect) return null;
       if (prop.category) {
         return (
           <React.Fragment key={key}>
             <Text
-              color={activeColor}
-              fontWeight="bold"
-              mb={{ 
-                base: "4px",    // 320px - 480px
-                sm: "5px",      // 481px - 767px
-                md: "6px"       // 768px - 1024px
-              }}
-              mx="auto"
-              ps={{ 
-                base: "8px",    // 320px - 480px
-                sm: "9px",      // 481px - 767px
-                md: "10px"      // 768px - 1024px
-              }}
-              py={{
-                base: "8px",    // 320px - 480px
-                sm: "10px",     // 481px - 767px
-                md: "12px"      // 768px - 1024px
-              }}
-              fontSize={{
-                base: "xs",     // 320px - 480px
-                sm: "sm",       // 481px - 767px
-                md: "sm"        // 768px - 1024px
-              }}
+              fontSize="11px"
+              fontWeight="700"
+              letterSpacing="0.1em"
+              color="#a29fc4"
+              textTransform="uppercase"
+              px="12px"
+              pt="10px"
+              pb="8px"
             >
-              {document.documentElement.dir === "rtl"
-                ? prop.rtlName
-                : prop.name}
+              {document.documentElement.dir === "rtl" ? prop.rtlName : prop.name}
             </Text>
             {createLinks(prop.views)}
           </React.Fragment>
         );
       }
+      if (!prop.icon) return null;
 
-      // Intercept logout route in responsive sidebar
-      if (prop.path === "/logout") {
-        return (
-          <Button
-            key={key}
-            boxSize="initial"
-            justifyContent="flex-start"
-            alignItems="center"
-            mb={{ base: "4px", sm: "5px", md: "6px" }}
-            mx={{ base: "auto", sm: "auto", md: "auto" }}
-            ps={{ base: "8px", sm: "9px", md: "10px" }}
-            py={{ base: "8px", sm: "10px", md: "12px" }}
-            borderRadius="15px"
-            w="100%"
-            bg={"transparent"}
-            color={inactiveColor}
-            boxShadow={"none"}
-            _hover={{ bg: "gray.50" }}
-            _active={{ bg: activeBg, transform: "none", borderColor: "transparent" }}
-            _focus={{ boxShadow: "none" }}
-            _focusVisible={{ boxShadow: "0 0 0 2px rgba(123, 44, 191, 0.4)" }}
-            onClick={() => {
-              const user = localStorage.getItem("user") || sessionStorage.getItem("user");
-              if (!user) {
-                openSigninPromptResp();
-                return;
+      return (
+        <NavLink
+          to={prop.layout + prop.path}
+          key={key}
+          onClick={onClose}
+          style={{ textDecoration: "none" }}
+        >
+          {({ isActive }) => (
+            <Flex
+              align="center"
+              gap="12px"
+              h="44px"
+              px="12px"
+              borderRadius="14px"
+              mb="4px"
+              w="100%"
+              cursor="pointer"
+              fontWeight={isActive ? "600" : "500"}
+              fontSize="14px"
+              bg={isActive ? "linear-gradient(135deg, #7c3aed, #a855f7)" : "transparent"}
+              color={isActive ? "#ffffff" : "#6b6890"}
+              boxShadow={isActive ? "0 8px 20px rgba(124, 58, 237, 0.35)" : "none"}
+              transition="all 0.2s ease"
+              _hover={
+                isActive
+                  ? { bg: "linear-gradient(135deg, #7c3aed, #a855f7)", color: "#ffffff" }
+                  : { bg: "#f5f0ff", color: "#5b21b6", transform: "translateX(2px)" }
               }
-              openLogoutResp();
-            }}
-          >
-            <Flex>
-              <IconBox
-                bg={inactiveBg}
-                color={"gray.500"}
-                h={{ base: "24px", sm: "26px", md: "28px" }}
-                w={{ base: "24px", sm: "26px", md: "28px" }}
-                me={{ base: "8px", sm: "10px", md: "12px" }}
-                transition="all 0.2s ease-in-out"
-              >
-                {prop.icon}
-              </IconBox>
-              <Text my="auto" fontSize={{ base: "xs", sm: "sm", md: "sm" }}>
+            >
+              {renderNavIcon(prop.icon)}
+              <Text noOfLines={1} fontSize="14px">
                 {document.documentElement.dir === "rtl" ? prop.rtlName : prop.name}
               </Text>
             </Flex>
-          </Button>
-        );
-      }
-
-      return (
-        <NavLink to={prop.layout + prop.path} key={key} onClick={onClose}>
-          {({ isActive }) => (
-            <Button
-              boxSize="initial"
-              justifyContent="flex-start"
-              alignItems="center"
-              mb={{ 
-                base: "4px",    // 320px - 480px
-                sm: "5px",      // 481px - 767px
-                md: "6px"       // 768px - 1024px
-              }}
-              mx={{ 
-                base: "auto",   // 320px - 480px
-                sm: "auto",     // 481px - 767px
-                md: "auto"      // 768px - 1024px
-              }}
-              ps={{ 
-                base: "8px",    // 320px - 480px
-                sm: "9px",      // 481px - 767px
-                md: "10px"      // 768px - 1024px
-              }}
-              py={{
-                base: "8px",    // 320px - 480px
-                sm: "10px",     // 481px - 767px
-                md: "12px"      // 768px - 1024px
-              }}
-              borderRadius="15px"
-              w="100%"
-              bg={isActive ? activeBg : "transparent"}
-              color={isActive ? activeColor : inactiveColor}
-              boxShadow={isActive ? sidebarActiveShadow : "none"}
-              _hover={{
-                bg: isActive ? activeBg : "gray.50",
-              }}
-              _active={{
-                bg: activeBg,
-                transform: "none",
-                borderColor: "transparent",
-              }}
-              _focus={{ boxShadow: "none" }}
-              _focusVisible={{ boxShadow: "0 0 0 2px rgba(123, 44, 191, 0.4)" }}
-            >
-              <Flex>
-                <IconBox
-                  bg={isActive ? "white" : inactiveBg} // White background when active
-                  color={isActive ? "#7b2cbf" : "gray.500"} // Purple icon when active, gray when inactive
-                  h={{
-                    base: "24px",  // 320px - 480px
-                    sm: "26px",    // 481px - 767px
-                    md: "28px"     // 768px - 1024px
-                  }}
-                  w={{
-                    base: "24px",  // 320px - 480px
-                    sm: "26px",    // 481px - 767px
-                    md: "28px"     // 768px - 1024px
-                  }}
-                  me={{
-                    base: "8px",   // 320px - 480px
-                    sm: "10px",    // 481px - 767px
-                    md: "12px"     // 768px - 1024px
-                  }}
-                  transition="all 0.2s ease-in-out"
-                >
-                  {prop.icon}
-                </IconBox>
-                <Text my="auto" fontSize={{
-                  base: "xs",     // 320px - 480px
-                  sm: "sm",       // 481px - 767px
-                  md: "sm"        // 768px - 1024px
-                }}>
-                  {document.documentElement.dir === "rtl"
-                    ? prop.rtlName
-                    : prop.name}
-                </Text>
-              </Flex>
-            </Button>
           )}
         </NavLink>
       );
     });
 
-  const links = <>{createLinks(routes)}</>;
-
-  const brand = (
-    <Box pt={{
-      base: "25px",  // 320px - 480px
-      sm: "30px",    // 481px - 767px
-      md: "35px"     // 768px - 1024px
-    }} mb={{
-      base: "6px",   // 320px - 480px
-      sm: "7px",     // 481px - 767px
-      md: "8px"      // 768px - 1024px
-    }}>
-      {logo}
-      <HSeparator my={{
-        base: "20px", // 320px - 480px
-        sm: "22px",   // 481px - 767px
-        md: "26px"    // 768px - 1024px
-      }} />
-    </Box>
-  );
-
   return (
-    <Flex
-      display={{ 
-        base: "flex",  // 320px - 480px
-        sm: "flex",    // 481px - 767px
-        md: "flex",    // 768px - 1024px
-        lg: "none",    // 1025px - 1280px
-        xl: "none"     // 1281px +
-      }}
-      ref={mainPanel}
-      alignItems="center"
-    >
-      {/* Hamburger Icon - Only visible on mobile */}
-      {/* <HamburgerIcon 
-        color={hamburgerColor} 
-        w={{
-          base: "16px",  // 320px - 480px
-          sm: "17px",    // 481px - 767px
-          md: "18px"     // 768px - 1024px
-        }}
-        h={{
-          base: "16px",  // 320px - 480px
-          sm: "17px",    // 481px - 767px
-          md: "18px"     // 768px - 1024px
-        }}
-        onClick={onOpen}
-        cursor="pointer"
-      /> */}
-      
-      {/* Mobile Sidebar Drawer */}
+    <Flex display={{ base: "flex", lg: "none" }} ref={mainPanel} alignItems="center">
       <Drawer
         isOpen={isOpen}
         onClose={onClose}
         placement={document.documentElement.dir === "rtl" ? "right" : "left"}
-        size={{
-          base: "xs",  // 320px - 480px
-          sm: "sm",    // 481px - 767px
-          md: "md"     // 768px - 1024px
-        }}
       >
-        <DrawerOverlay />
+        <DrawerOverlay bg="rgba(30, 27, 58, 0.35)" backdropFilter="blur(3px)" />
         <DrawerContent
-          w={{
-            base: "250px",  // 320px - 480px
-            sm: "260px",    // 481px - 767px
-            md: "280px"     // 768px - 1024px
-          }}
-          maxW={{
-            base: "250px",  // 320px - 480px
-            sm: "260px",    // 481px - 767px
-            md: "280px"     // 768px - 1024px
-          }}
-          bg={sidebarBackgroundColor}
-          borderRadius="16px"
-          mt={{
-            base: "50px",  // 320px - 480px
-            sm: "55px",    // 481px - 767px
-            md: "60px"     // 768px - 1024px
-          }}
-          mb={{
-            base: "15px",  // 320px - 480px
-            sm: "18px",    // 481px - 767px
-            md: "20px"     // 768px - 1024px
-          }}
-          ml={{
-            base: "8px",   // 320px - 480px
-            sm: "9px",     // 481px - 767px
-            md: "10px"     // 768px - 1024px
-          }}
-          h={{
-            base: "calc(100vh - 65px)",  // 320px - 480px
-            sm: "calc(100vh - 73px)",    // 481px - 767px
-            md: "calc(100vh - 80px)"     // 768px - 1024px
-          }}
+          w="min(300px, 86vw)"
+          maxW="min(300px, 86vw)"
+          bg="rgba(255, 255, 255, 0.86)"
+          backdropFilter="blur(18px) saturate(160%)"
+          sx={{ WebkitBackdropFilter: "blur(18px) saturate(160%)" }}
+          border="1px solid rgba(255, 255, 255, 0.85)"
+          boxShadow="0 8px 30px rgba(124, 58, 237, 0.16)"
+          borderRadius="20px"
+          my="12px"
+          mx="12px"
+          h="calc(100vh - 24px)"
+          maxH="calc(100vh - 24px)"
+          overflow="hidden"
         >
           <DrawerCloseButton
-            _focus={{ boxShadow: "none" }}
-            _hover={{ boxShadow: "none" }}
-            mt={{
-              base: "8px",   // 320px - 480px
-              sm: "9px",     // 481px - 767px
-              md: "10px"     // 768px - 1024px
-            }}
-            mr={{
-              base: "8px",   // 320px - 480px
-              sm: "9px",     // 481px - 767px
-              md: "10px"     // 768px - 1024px
-            }}
-            size={{
-              base: "md",    // 320px - 480px
-              sm: "lg",      // 481px - 767px
-              md: "lg"       // 768px - 1024px
-            }}
+            color="#6b6890"
+            top="18px"
+            right="14px"
+            borderRadius="10px"
+            _hover={{ bg: "#f5f0ff", color: "#5b21b6" }}
+            _focus={{ boxShadow: "0 0 0 3px rgba(124, 58, 237, 0.2)" }}
           />
-          <DrawerBody
-            px={{
-              base: "0.8rem",  // 320px - 480px
-              sm: "0.9rem",    // 481px - 767px
-              md: "1rem"       // 768px - 1024px
-            }}
-            display="flex"
-            flexDirection="column"
-            overflow="hidden"
-          >
-            <Box
-              w="100%"
-              h="100%"
-              display="flex"
-              flexDirection="column"
-              justifyContent="space-between"
-            >
-                <Box flex="1" display="flex" flexDirection="column" overflow="hidden">
-                <Box>{brand}</Box>
-                <Stack direction="column" mb={{
-                  base: "30px", // 320px - 480px
-                  sm: "35px",   // 481px - 767px
-                  md: "40px"    // 768px - 1024px
-                }} flex="1" overflow="hidden">
-                  <Box overflow="auto" flex="1">
-                    {links}
-                  </Box>
-                </Stack>
-                <SidebarHelp />
-              </Box>
+          <DrawerBody p={0} display="flex" flexDirection="column" overflow="hidden">
+            <BrandHeader logo={logo} />
 
-              <Box
-                textAlign="center"
-                py={{
-                  base: "8px",   // 320px - 480px
-                  sm: "10px",    // 481px - 767px
-                  md: "12px"     // 768px - 1024px
-                }}
-                fontSize={{
-                  base: "11px",  // 320px - 480px
-                  sm: "12px",    // 481px - 767px
-                  md: "13px"     // 768px - 1024px
-                }}
-                color="#888"
-                flexShrink={0}
+            <Box flex="1" px="12px" py="8px" overflowY="auto">
+              <Text
+                fontSize="11px"
+                fontWeight="700"
+                letterSpacing="0.1em"
+                color="#a29fc4"
+                textTransform="uppercase"
+                px="12px"
+                pt="10px"
+                pb="8px"
               >
-                <Image 
-                  src={FlareMindslogo} 
-                  alt="FlareMinds Logo"
-                  mx="auto"
-                  mb={2}
-                  boxSize={{ base: "24px", sm: "26px", md: "28px" }}
-                  objectFit="contain"
-                />
-                © 2025 Developed by <strong>FlareMinds</strong> ❤️
-              </Box>
+                Menu
+              </Text>
+              {createLinks(navRoutes)}
             </Box>
+
+            {logoutRoute && (
+              <Button
+                variant="ghost"
+                justifyContent="flex-start"
+                alignItems="center"
+                gap="12px"
+                h="42px"
+                mx="12px"
+                mb="14px"
+                px="12px"
+                borderRadius="12px"
+                color="#6b6890"
+                fontWeight="500"
+                fontSize="14px"
+                bg="transparent"
+                _hover={{ bg: "#fef2f2", color: "#b91c1c" }}
+                _active={{ bg: "#fee2e2", color: "#b91c1c" }}
+                onClick={handleLogoutClickResp}
+              >
+                {renderNavIcon(logoutRoute.icon)}
+                <Text fontSize="14px">
+                  {document.documentElement.dir === "rtl" ? logoutRoute.rtlName : "Sign out"}
+                </Text>
+              </Button>
+            )}
           </DrawerBody>
+
           {/* Responsive signin prompt dialog */}
-          <AlertDialog isOpen={isSigninPromptOpenResp} leastDestructiveRef={signinCancelRefResp} onClose={closeSigninPromptResp} isCentered>
-            <AlertDialogOverlay>
-              <AlertDialogContent>
-                <AlertDialogHeader fontSize="lg" fontWeight="bold" color=" #0EA5E9">Not signed in</AlertDialogHeader>
-                  <AlertDialogBody>You are not signed in yet. Do you want to go to the Sign-in page?</AlertDialogBody>
-                  <AlertDialogFooter>
-                    <Button ref={signinCancelRefResp} onClick={closeSigninPromptResp} variant="ghost">Cancel</Button>
-                    <Button colorScheme="purple" onClick={handleGoToSignInResp} ml={3}>Go to Sign In</Button>
-                  </AlertDialogFooter>
+          <AlertDialog
+            isOpen={isSigninPromptOpenResp}
+            leastDestructiveRef={signinCancelRefResp}
+            onClose={closeSigninPromptResp}
+            isCentered
+          >
+            <AlertDialogOverlay bg="rgba(30, 27, 58, 0.35)" backdropFilter="blur(4px)">
+              <AlertDialogContent
+                bg="rgba(255, 255, 255, 0.88)"
+                backdropFilter="blur(20px) saturate(160%)"
+                borderRadius="20px"
+                border="1px solid rgba(255, 255, 255, 0.9)"
+                mx="12px"
+              >
+                <AlertDialogHeader fontSize="lg" fontWeight="bold" color="#1e1b3a">
+                  Not signed in
+                </AlertDialogHeader>
+                <AlertDialogBody color="#6b6890">
+                  You are not signed in yet. Do you want to go to the Sign-in page?
+                </AlertDialogBody>
+                <AlertDialogFooter>
+                  <Button ref={signinCancelRefResp} onClick={closeSigninPromptResp} variant="ghost">
+                    Cancel
+                  </Button>
+                  <Button variant="primary" onClick={handleGoToSignInResp} ml={3}>
+                    Go to Sign In
+                  </Button>
+                </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialogOverlay>
           </AlertDialog>
 
           {/* Responsive logout confirmation dialog */}
-          <AlertDialog isOpen={isLogoutOpenResp} leastDestructiveRef={logoutCancelRefResp} onClose={closeLogoutResp} isCentered>
-            <AlertDialogOverlay>
-              <AlertDialogContent>
-                <AlertDialogHeader fontSize="lg" fontWeight="bold" color=" #0EA5E9">Confirm Logout</AlertDialogHeader>
-                <AlertDialogBody>Are you sure you want to logout?</AlertDialogBody>
+          <AlertDialog
+            isOpen={isLogoutOpenResp}
+            leastDestructiveRef={logoutCancelRefResp}
+            onClose={closeLogoutResp}
+            isCentered
+          >
+            <AlertDialogOverlay bg="rgba(30, 27, 58, 0.35)" backdropFilter="blur(4px)">
+              <AlertDialogContent
+                bg="rgba(255, 255, 255, 0.88)"
+                backdropFilter="blur(20px) saturate(160%)"
+                borderRadius="20px"
+                border="1px solid rgba(255, 255, 255, 0.9)"
+                mx="12px"
+              >
+                <AlertDialogHeader fontSize="lg" fontWeight="bold" color="#1e1b3a">
+                  Confirm Logout
+                </AlertDialogHeader>
+                <AlertDialogBody color="#6b6890">
+                  Are you sure you want to logout?
+                </AlertDialogBody>
                 <AlertDialogFooter>
-                  <Button ref={logoutCancelRefResp} onClick={closeLogoutResp} variant="ghost">Cancel</Button>
-                  <Button colorScheme="red" onClick={handleConfirmLogoutResp} ml={3}>Sign Out</Button>
+                  <Button ref={logoutCancelRefResp} onClick={closeLogoutResp} variant="ghost">
+                    Cancel
+                  </Button>
+                  <Button colorScheme="red" onClick={handleConfirmLogoutResp} ml={3}>
+                    Sign Out
+                  </Button>
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialogOverlay>

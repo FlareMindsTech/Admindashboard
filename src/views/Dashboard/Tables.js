@@ -18,7 +18,6 @@ import {
   ModalFooter,
   useDisclosure,
   Select,
-  useToast,
   Badge,
   FormControl,
   FormLabel,
@@ -33,14 +32,11 @@ import {
 } from "@chakra-ui/react";
 import { DeleteIcon, LinkIcon, CloseIcon, AddIcon } from "@chakra-ui/icons";
 import React, { useState, useEffect } from "react";
+import useAppToast from "components/Toast/AppToast";
 // --- CRITICAL CHANGE: IMPORT THE CUSTOM AXIOS INSTANCE ---
-import axiosInstance from "../utils/axiosInstance"; 
-import { BASE_URL } from "../../config";
+import axiosInstance, { SERVER_BASE_URL as BASE_URL } from "../utils/axiosInstance";
 // ---------------------------------------------------------
 import { useNavigate } from "react-router-dom";
-
-// const BASE_URL = "https://electromart-e-com-backend.onrender.com"; // Removed hardcoded URL
-// ---------------------------------------------------------
 
 
 function AddProductForm() {
@@ -73,9 +69,6 @@ function AddProductForm() {
   const STORAGE_OPTIONS = [64, 128, 256, 512, 1024, 2048];
   const STATUS_OPTIONS = ["Available", "Out of Stock", "Discontinued"];
 
-  const [isLoading, setIsLoading] = useState(false);
-  const [isDataLoading, setIsDataLoading] = useState(true);
-
   // --- MODAL DISCLOSURES ---
   const {
     isOpen: isProductOpen,
@@ -100,7 +93,7 @@ function AddProductForm() {
   // --- HOOKS ---
   const bgCard = useColorModeValue("white", "gray.700");
   const bgProductDetails = useColorModeValue("gray.50", "gray.800");
-  const toast = useToast();
+  const toast = useAppToast();
   const navigate = useNavigate();
   const [currentUser, setCurrentUser] = useState(null);
   const [isAuthChecked, setIsAuthChecked] = useState(false); 
@@ -163,7 +156,7 @@ function AddProductForm() {
   const fetchCategories = async () => {
     try {
       const res = await axiosInstance.get(`/categories/all`); 
-      setCategories(res.data.data || []);
+      setCategories(res.data.categories || res.data.data || []);
     } catch (err) {
       console.error("Fetch Categories Error:", err);
       toast({
@@ -192,8 +185,8 @@ function AddProductForm() {
   // ------------------ EARLY RETURN FOR LOADING STATES ------------------
   if (!isAuthChecked || !currentUser || isDataLoading) {
     return (
-      <Flex h="100vh" justify="center" align="center">
-        <Spinner size="xl" color="teal.500" thickness="4px" />
+      <Flex minH="300px" justify="center" align="center">
+        <Spinner size="xl" color="#7c3aed" thickness="4px" />
         <Text ml="4" fontSize="xl">Loading Inventory...</Text>
       </Flex>
     );
@@ -501,10 +494,10 @@ function AddProductForm() {
         direction={{ base: "column", md: "row" }} // Stack on mobile
       >
         <Text 
-          fontSize={{ base: "xl", md: "3xl" }} // Responsive font size
+          fontSize={{ base: "xl", md: "3xl" }}
           fontWeight="extrabold" 
-          color="#0ea5e9" // ElectroMart Blue
-          mb={{ base: "3", md: "0" }} // Margin below text on mobile
+          color="#7c3aed"
+          mb={{ base: "3", md: "0" }}
         >
           Inventory Management
         </Text>
@@ -594,11 +587,11 @@ function AddProductForm() {
 
                     <Flex align="center" gap="2" mb="3" wrap="wrap">
                       {variant?.size && (
-                        <Badge colorScheme="blue" variant="outline" borderRadius="full" px="3">
+                        <Badge colorScheme="purple" variant="outline" borderRadius="full" px="3">
                           {variant.size}
                         </Badge>
                       )}
-                      <Text fontSize="lg" fontWeight="bold" color="teal.600">
+                      <Text fontSize="lg" fontWeight="bold" color="#7c3aed">
                         ₹{variant?.price ? Number(variant.price).toFixed(2) : "0.00"}
                       </Text>
                       {variant?.mrp > variant?.price && (
@@ -739,7 +732,7 @@ function AddProductForm() {
                       </Select>
                   </FormControl>
 
-                  <Text fontSize="xl" fontWeight="semibold" color="#0ea5e9" mt="4">Variant Details</Text>
+                  <Text fontSize="xl" fontWeight="semibold" color="#7c3aed" mt="4">Variant Details</Text>
                   <Divider />
 
                   <Grid templateColumns={{ base: "1fr", sm: "repeat(2, 1fr)" }} gap="4">
@@ -870,7 +863,7 @@ function AddProductForm() {
                       p="4" 
                       borderRadius="md" 
                       textAlign="center" 
-                      _hover={{ borderColor: "teal.500" }}
+                      _hover={{ borderColor: "#7c3aed" }}
                     >
                       {isLoading ? (
                         <HStack justify="center"><Spinner size="sm" /> <Text>Uploading...</Text></HStack>

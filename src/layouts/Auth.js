@@ -3,6 +3,7 @@ import { Box, Portal } from "@chakra-ui/react";
 import Footer from "components/Footer/Footer.js";
 // core components
 import AuthNavbar from "components/Navbars/AuthNavbar.js";
+import GlassBackdrop from "components/Layout/GlassBackdrop";
 import React from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import routes from "routes.js";
@@ -87,12 +88,22 @@ export default function Pages(props) {
   document.documentElement.dir = "ltr";
 
   return (
-    <Box ref={navRef} w="100%">
+    <Box
+      ref={navRef}
+      w="100%"
+      minH="100vh"
+      bg="#ffffff"
+      position="relative"
+      display="flex"
+      flexDirection="column"
+      overflowX="hidden"
+    >
+      <GlassBackdrop />
       <Portal containerRef={navRef}>
         <AuthNavbar secondary={getActiveNavbar(routes)} logoText="" />
       </Portal>
-      <Box w="100%">
-        <Box ref={wrapper} w="100%">
+      <Box w="100%" flex="1" position="relative" zIndex={1} display="flex" flexDirection="column">
+        <Box ref={wrapper} w="100%" flex="1" display="flex" flexDirection="column">
           <Routes>
             {getRoutes(routes)}
             {/* ✅ Default /auth redirect */}
@@ -100,7 +111,7 @@ export default function Pages(props) {
           </Routes>
         </Box>
       </Box>
-      <Box px="24px" mx="auto" width="1044px" maxW="100%" mt="60px">
+      <Box w="100%" maxW="1200px" mx="auto" position="relative" zIndex={1}>
         <Footer />
       </Box>
     </Box>

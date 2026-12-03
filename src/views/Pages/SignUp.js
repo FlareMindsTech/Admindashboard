@@ -20,71 +20,56 @@ import React from "react";
 import { FaApple, FaFacebook, FaGoogle } from "react-icons/fa";
 
 function SignUp() {
-  const bgForm = useColorModeValue("white", "navy.800");
-  const titleColor = useColorModeValue("gray.700", "blue.500");
-  const textColor = useColorModeValue("gray.700", "white");
-  const colorIcons = useColorModeValue("gray.700", "white");
-  const bgIcons = useColorModeValue("trasnparent", "navy.700");
-  const bgIconsHover = useColorModeValue("gray.50", "whiteAlpha.100");
+  const bgForm = "rgba(255, 255, 255, 0.72)";
+  const titleColor = "#7c3aed";
+  const textColor = "#1e1b3a";
+  const colorIcons = "#5b21b6";
+  const bgIcons = "rgba(255, 255, 255, 0.7)";
+  const bgIconsHover = "#f5f0ff";
   return (
     <Flex
       direction='column'
       alignSelf='center'
       justifySelf='center'
-      overflow='hidden'>
+      w='100%'
+      px='12px'
+      py='32px'>
       <Box
-        position='absolute'
-        minH={{ base: "70vh", md: "50vh" }}
-        maxH={{ base: "70vh", md: "50vh" }}
-        w={{ md: "calc(100vw - 50px)" }}
-        maxW={{ md: "calc(100vw - 50px)" }}
-        left='0'
-        right='0'
-        bgRepeat='no-repeat'
-        overflow='hidden'
-        zIndex='-1'
-        top='0'
-        bgImage={BgSignUp}
-        bgSize='cover'
-        mx={{ md: "auto" }}
-        mt={{ md: "14px" }}
-        borderRadius={{ base: "0px", md: "20px" }}>
-        <Box w='100vw' h='100vh' bg='blue.500' opacity='0.8'></Box>
-      </Box>
-      <Flex
-        direction='column'
+        maxW='1044px'
+        w='100%'
+        mx='auto'
+        borderRadius='24px'
+        p={{ base: "28px 18px", md: "40px 28px" }}
+        mb='28px'
+        bg='linear-gradient(120deg, #6d28d9, #8b5cf6 55%, #c084fc)'
+        boxShadow='0 20px 50px rgba(124, 58, 237, 0.35)'
         textAlign='center'
-        justifyContent='center'
-        align='center'
-        mt='125px'
-        mb='30px'>
-        <Text fontSize='4xl' color='white' fontWeight='bold'>
+        color='white'>
+        <Text fontSize={{ base: '2xl', md: '4xl' }} fontWeight='bold'>
           Welcome!
         </Text>
         <Text
           fontSize='md'
-          color='white'
           fontWeight='normal'
           mt='10px'
-          mb='26px'
-          w={{ base: "90%", sm: "60%", lg: "40%", xl: "333px" }}>
+          mx='auto'
+          opacity={0.9}
+          maxW='420px'>
           Use these awesome forms to login or create new account in your project
           for free.
         </Text>
-      </Flex>
-      <Flex alignItems='center' justifyContent='center' mb='60px' mt='20px'>
+      </Box>
+      <Flex alignItems='center' justifyContent='center' mb='40px'>
         <Flex
           direction='column'
           w='445px'
-          background='transparent'
-          borderRadius='15px'
-          p='40px'
-          mx={{ base: "100px" }}
+          maxW='100%'
+          borderRadius='20px'
+          p={{ base: '24px', md: '36px' }}
           bg={bgForm}
-          boxShadow={useColorModeValue(
-            "0px 5px 14px rgba(0, 0, 0, 0.05)",
-            "unset"
-          )}>
+          backdropFilter='blur(18px) saturate(160%)'
+          border='1px solid rgba(255, 255, 255, 0.85)'
+          boxShadow='0 8px 30px rgba(124, 58, 237, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9)'>
           <Text
             fontSize='xl'
             color={textColor}
@@ -201,14 +186,14 @@ function SignUp() {
               size='lg'
             />
             <FormControl display='flex' alignItems='center' mb='24px'>
-              <Switch id='remember-login' colorScheme='blue' me='10px' />
+              <Switch id='remember-login' colorScheme='purple' me='10px' />
               <FormLabel htmlFor='remember-login' mb='0' fontWeight='normal'>
                 Remember me
               </FormLabel>
             </FormControl>
             <Button
-              fontSize='10px'
-              variant='dark'
+              fontSize='13px'
+              variant='primary'
               fontWeight='bold'
               w='100%'
               h='45'

@@ -2,14 +2,15 @@ import React, { useEffect, useState } from "react";
 import {
   Avatar, Button, Flex, Grid, Text, VStack, Image, Divider,
   useColorModeValue, Table, Thead, Tbody, Tr, Th, Td, Spinner,
-  Badge, useToast, Input, FormControl, FormLabel,
+  Badge, Input, FormControl, FormLabel,
   Modal, ModalOverlay, ModalContent, ModalHeader, ModalFooter,
   ModalBody, ModalCloseButton, useDisclosure, Box, HStack
 } from "@chakra-ui/react";
 import { FaUsers, FaBoxOpen, FaEdit, FaSignOutAlt, FaSave, FaTimes, FaChartPie } from "react-icons/fa";
 import Card from "components/Card/Card";
+import useAppToast from "components/Toast/AppToast";
 import { useNavigate } from "react-router-dom";
-import { getAllAdmins, getAllProducts, getAllUsers, getAllOrders } from "../utils/axiosInstance";
+import { getAllAdmins, getAllProducts, getAllUsers, getAllOrders, removeAuthStorage } from "../utils/axiosInstance";
 import ReactApexChart from 'react-apexcharts';
 
 const getInitialAdminData = () => {
@@ -167,7 +168,7 @@ const StockAnalysisComponent = ({ products, refreshProducts }) => {
       }
     },
     labels: incomingLabels,
-    colors: ['#5a189a', '#9d4edd'],
+    colors: ['#7c3aed', '#c084fc'],
     responsive: [{
       breakpoint: 480,
       options: {
@@ -239,7 +240,7 @@ const StockAnalysisComponent = ({ products, refreshProducts }) => {
       }
     },
     labels: outgoingLabels,
-    colors: ['#ff6b6b', '#ff9e6b'],
+    colors: ['#6d28d9', '#d8b4fe'],
     responsive: [{
       breakpoint: 480,
       options: {
@@ -301,12 +302,12 @@ const StockAnalysisComponent = ({ products, refreshProducts }) => {
   };
 
   return (
-    <Card p={6} bg={cardBg}>
-      <Flex justify="space-between" align="center" mb={6}>
-        <Text fontSize="lg" fontWeight="bold">Product Stock Analysis</Text>
+    <Card p={{ base: 4, md: 6 }}>
+      <Flex justify="space-between" align="center" mb={6} flexWrap="wrap" gap={3}>
+        <Text fontSize="lg" fontWeight="bold" color="#1e1b3a">Product Stock Analysis</Text>
         <Button
           size="sm"
-          colorScheme="purple"
+          variant="primary"
           onClick={handleRefresh}
           isLoading={isRefreshing}
           leftIcon={<FaBoxOpen />}
@@ -318,56 +319,56 @@ const StockAnalysisComponent = ({ products, refreshProducts }) => {
       {/* Charts Section */}
       <Grid templateColumns={{ base: "1fr", lg: "1fr 1fr" }} gap={8} mb={8}>
         {/* Incoming Products Chart */}
-        <Box>
+        <Box minW={0}>
           <ReactApexChart
             options={incomingChartOptions}
             series={incomingSeries}
             type="pie"
-            height={350}
+            height={320}
           />
         </Box>
 
         {/* Outgoing Products Chart */}
-        <Box>
+        <Box minW={0}>
           <ReactApexChart
             options={outgoingChartOptions}
             series={outgoingSeries}
             type="pie"
-            height={350}
+            height={320}
           />
         </Box>
       </Grid>
 
       {/* Summary Statistics */}
-      <Grid templateColumns={{ base: "1fr", md: "1fr 1fr 1fr 1fr" }} gap={4} mb={6}>
-        <Card p={4} bg={useColorModeValue("gray.50", "gray.700")}>
-          <Text fontSize="sm" color="gray.600" mb={2}>Total Products</Text>
-          <Text fontSize="2xl" fontWeight="bold" color="#5a189a">{products?.length || 0}</Text>
+      <Grid templateColumns={{ base: "1fr", sm: "1fr 1fr", xl: "repeat(4, 1fr)" }} gap={4} mb={2}>
+        <Card p={4}>
+          <Text fontSize="sm" color="#6b6890" mb={2}>Total Products</Text>
+          <Text fontSize="2xl" fontWeight="bold" color="#7c3aed">{products?.length || 0}</Text>
         </Card>
 
-        <Card p={4} bg={useColorModeValue("gray.50", "gray.700")}>
-          <Text fontSize="sm" color="gray.600" mb={2}>Incoming Products</Text>
-          <Text fontSize="2xl" fontWeight="bold" color="#5a189a">
+        <Card p={4}>
+          <Text fontSize="sm" color="#6b6890" mb={2}>Incoming Products</Text>
+          <Text fontSize="2xl" fontWeight="bold" color="#7c3aed">
             {incomingProducts.length}
           </Text>
-          <Text fontSize="xs" color="gray.500" mt={1}>
+          <Text fontSize="xs" color="#6b6890" mt={1}>
             {incomingProducts.reduce((sum, product) => sum + (product.stock || 0), 0)} units
           </Text>
         </Card>
 
-        <Card p={4} bg={useColorModeValue("gray.50", "gray.700")}>
-          <Text fontSize="sm" color="gray.600" mb={2}>Outgoing Products</Text>
-          <Text fontSize="2xl" fontWeight="bold" color="#ff6b6b">
+        <Card p={4}>
+          <Text fontSize="sm" color="#6b6890" mb={2}>Outgoing Products</Text>
+          <Text fontSize="2xl" fontWeight="bold" color="#d97706">
             {outgoingProducts.length}
           </Text>
-          <Text fontSize="xs" color="gray.500" mt={1}>
+          <Text fontSize="xs" color="#6b6890" mt={1}>
             {outgoingProducts.reduce((sum, product) => sum + (product.stock || 0), 0)} units
           </Text>
         </Card>
 
-        <Card p={4} bg={useColorModeValue("gray.50", "gray.700")}>
-          <Text fontSize="sm" color="gray.600" mb={2}>Out of Stock</Text>
-          <Text fontSize="2xl" fontWeight="bold" color="red.500">
+        <Card p={4}>
+          <Text fontSize="sm" color="#6b6890" mb={2}>Out of Stock</Text>
+          <Text fontSize="2xl" fontWeight="bold" color="#dc2626">
             {zeroStockProducts.length}
           </Text>
         </Card>
@@ -379,7 +380,7 @@ const StockAnalysisComponent = ({ products, refreshProducts }) => {
 // Edit Admin Modal Component
 const EditAdminModal = ({ isOpen, onClose, admin, onSave }) => {
   const [editData, setEditData] = useState(admin || {});
-  const toast = useToast();
+  const toast = useAppToast();
 
   useEffect(() => {
     setEditData(admin || {});
@@ -437,10 +438,10 @@ const EditAdminModal = ({ isOpen, onClose, admin, onSave }) => {
           </VStack>
         </ModalBody>
         <ModalFooter>
-          <Button colorScheme="gray" mr={3} onClick={onClose}>
+          <Button variant="ghost" mr={3} onClick={onClose}>
             Cancel
           </Button>
-          <Button colorScheme="blue" bg={'#5a189a'} onClick={handleSave}>
+          <Button variant="primary" onClick={handleSave}>
             Save Changes
           </Button>
         </ModalFooter>
@@ -451,7 +452,7 @@ const EditAdminModal = ({ isOpen, onClose, admin, onSave }) => {
 
 
 export default function AdminProfile() {
-  const toast = useToast();
+  const toast = useAppToast();
   const navigate = useNavigate();
   const cardBg = useColorModeValue("white", "navy.800");
   const [adminData, setAdminData] = useState(getInitialAdminData());
@@ -625,7 +626,7 @@ export default function AdminProfile() {
   };
 
   const handleLogout = () => {
-    localStorage.clear();
+    removeAuthStorage();
     toast({ title: "Logged Out", status: "info", duration: 2000 });
     navigate("/auth/signin");
   };
@@ -675,18 +676,14 @@ export default function AdminProfile() {
   const totalProductPages = Math.ceil(adminData.adminProducts.length / productsPerPage);
 
   return (
-    <Flex direction={{ base: "column", md: "row" }} gap={{ base: 4, md: 6 }} p={{ base: 3, md: 6 }} mt={{ base: 4, md: 6 }}>
-      {/* Left Panel - Fixed Card */}
+    <Flex direction={{ base: "column", lg: "row" }} gap="20px" minW={0}>
+      {/* Left Panel - Glass Profile Card */}
       <Card
-        w={{ base: "100%", md: "280px" }}
-        bg={cardBg}
+        w={{ base: "100%", lg: "280px" }}
+        flexShrink={0}
         p={5}
-        borderRadius="2xl"
-        boxShadow="md"
-        transition="all 0.3s ease"
-        _hover={{ transform: "translateY(-3px)", boxShadow: "xl" }}
-        position={{ base: "static", md: "sticky" }}
-        top="100px"
+        position={{ base: "static", lg: "sticky" }}
+        top="96px"
         alignSelf="flex-start"
       >
         <Flex direction="column" align="center">
@@ -694,54 +691,52 @@ export default function AdminProfile() {
             size="xl"
             mb={3}
             name={adminData.name}
-            bg="#5a189a"
+            bg="linear-gradient(135deg, #7c3aed, #a855f7)"
             color="white"
-            showBorder
-            border="3px solid"
-            borderColor="#5a189a"
+            boxShadow="0 0 0 3px #ffffff, 0 0 0 6px rgba(124, 58, 237, 0.25)"
           />
 
           <VStack spacing={2} align="center" w="100%">
-            <Text fontSize="lg" fontWeight="bold">{adminData.name}</Text>
-            <Badge colorScheme={getRoleColor(adminData.role)} fontSize="sm" px={2} py={1}>
+            <Text fontSize="lg" fontWeight="bold" color="#1e1b3a">{adminData.name}</Text>
+            <Badge bg="#f5f0ff" color="#5b21b6" fontSize="xs" px={3} py={1}>
               {adminData.role}
             </Badge>
-            <Text fontSize="sm" mb={2}>{adminData.email}</Text>
+            <Text fontSize="sm" color="#6b6890" mb={2}>{adminData.email}</Text>
 
-            <Divider my={3} />
+            <Divider borderColor="rgba(124, 58, 237, 0.12)" my={3} />
 
-            <VStack spacing={2} align="start" w="100%" mb={4}>
-              {adminData.actions.map((action, idx) => (
-                <Button
-                  key={idx}
-                  variant="ghost"
-                  w="100%"
-                  justifyContent="start"
-                  leftIcon={
-                    action.icon === "users" ? <FaUsers /> :
-                      action.icon === "box" ? <FaBoxOpen /> :
-                        <FaChartPie />
-                  }
-                  onClick={() => handleActionClick(action)}
-                  colorScheme={
-                    currentView === "users" && action.label === "Manage Users" ? "purple" :
-                      currentView === "products" && action.label === "Manage Products" ? "purple" :
-                        currentView === "analytics" && action.label === "Product Stock Overview" ? "purple" :
-                          "gray"
-                  }
-                >
-                  {action.label}
-                </Button>
-              ))}
+            <VStack spacing={2} align="stretch" w="100%" mb={2}>
+              {adminData.actions.map((action, idx) => {
+                const isSelected =
+                  (currentView === "users" && action.label === "Manage Users") ||
+                  (currentView === "products" && action.label === "Manage Products") ||
+                  (currentView === "analytics" && action.label === "Product Stock Overview");
+                return (
+                  <Button
+                    key={idx}
+                    variant={isSelected ? "primary" : "ghost"}
+                    w="100%"
+                    h="42px"
+                    justifyContent="start"
+                    borderRadius="12px"
+                    leftIcon={
+                      action.icon === "users" ? <FaUsers /> :
+                        action.icon === "box" ? <FaBoxOpen /> :
+                          <FaChartPie />
+                    }
+                    onClick={() => handleActionClick(action)}
+                  >
+                    {action.label}
+                  </Button>
+                );
+              })}
             </VStack>
-
-
           </VStack>
         </Flex>
       </Card>
 
       {/* Right Panel */}
-      <Grid templateColumns="1fr" gap={4} flex="1">
+      <Grid templateColumns="1fr" gap={4} flex="1" minW={0}>
         {isEditingProfile && (
           <ProfileEditComponent
             adminData={adminData}
@@ -753,24 +748,20 @@ export default function AdminProfile() {
         {!isEditingProfile && (
           <>
             {currentView === "dashboard" && (
-              <Card p={6} bg={cardBg}>
-                <Text fontSize="lg" fontWeight="bold">Welcome, {adminData.name}!</Text>
-                <Text mt={2} color="gray.600">
+              <Card p={6}>
+                <Text fontSize="lg" fontWeight="bold" color="#1e1b3a">Welcome, {adminData.name}!</Text>
+                <Text mt={2} color="#6b6890">
                   Use the navigation menu to manage {isSuperAdmin ? 'admins' : 'users'}, products, or view stock analytics.
                 </Text>
               </Card>
             )}
 
             {currentView === "users" && (
-              <Card
-                p={{ base: 3, md: 5 }}
-                bg={cardBg}
-                w="100%"
-                overflowX="auto"
-              >
+              <Card p={{ base: 3, md: 5 }} w="100%" overflowX="auto">
                 <Text
                   fontSize={{ base: "md", md: "lg" }}
                   fontWeight="bold"
+                  color="#1e1b3a"
                   mb={4}
                 >
                   {isSuperAdmin ? "All Admins" : "All Users"}
@@ -778,149 +769,107 @@ export default function AdminProfile() {
 
                 {dataLoading ? (
                   <Flex justify="center" py={8}>
-                    <Spinner size="lg" />
+                    <Spinner size="lg" color="#7c3aed" />
                   </Flex>
                 ) : (
                   <>
-                    <Table
-                      variant="simple"
-                      size="sm"
-                      className="responsive-table"
-                    >
-                      <Thead display={{ base: "none", md: "table-header-group" }}>
-                        <Tr>
-                          <Th>Avatar</Th>
-                          <Th>Name</Th>
-                          <Th>Email</Th>
-                          <Th>Role</Th>
-                          <Th>Status</Th>
-                          <Th>Created</Th>
-                        </Tr>
-                      </Thead>
-
-                      <Tbody>
-                        {(isSuperAdmin ? currentAdmins : currentUsers).length > 0 ? (
-                          (isSuperAdmin ? currentAdmins : currentUsers).map((person, i) => {
-                            const displayName = person?.name ?
-                              getSafeString(person.name) :
-                              (person?.firstName || person?.lastName) ?
-                                getSafeString((person.firstName || "") + " " + (person.lastName || "")).trim() :
-                                "N/A";
-
-                            return (
-                              <Tr
-                                key={person._id || i}
-                                fontSize={{ base: "sm", md: "md" }}
-                                display={{ base: "block", md: "table-row" }}
-                                borderBottom={{ base: "1px solid #eee", md: "none" }}
-                                p={{ base: 2, md: 0 }}
-                              >
-                                {/* Avatar + Mobile View */}
-                                <Td
-                                  display="flex"
-                                  alignItems="center"
-                                  gap={3}
-                                  py={2}
-                                  border="none"
-                                >
-                                  <Avatar
-                                    size="sm"
-                                    name={displayName}
-
-                                    bg="#5a189a"
-                                    color="white"
-                                  />
-
-                                  <Box display={{ base: "block", md: "none" }}>
-                                    <Text fontWeight="bold">{displayName}</Text>
-                                    <Text fontSize="xs" color="gray.500">
-                                      {getSafeString(person.email)}
-                                    </Text>
-                                  </Box>
-                                </Td>
-
-                                {/* Name (Desktop only) */}
-                                <Td display={{ base: "none", md: "table-cell" }}>
-                                  {displayName}
-                                </Td>
-
-                                {/* Email */}
-                                <Td display={{ base: "none", md: "table-cell" }}>
-                                  {getSafeString(person.email)}
-                                </Td>
-
-                                {/* Role */}
-                                <Td>
-                                  <Badge
-                                    colorScheme={getRoleColor(getSafeString(person.role))}
-                                    px={2}
-                                    py={1}
-                                    borderRadius="md"
-                                    fontSize="0.75rem"
-                                  >
-                                    {getSafeString(person.role)}
-                                  </Badge>
-                                </Td>
-
-                                {/* Status */}
-                                <Td>
-                                  <Badge
-                                    colorScheme={getStatusColor(person.status)}
-                                    px={2}
-                                    py={1}
-                                    borderRadius="md"
-                                    fontSize="0.75rem"
-                                  >
-                                    {getSafeString(person.status) || "Active"}
-                                  </Badge>
-                                </Td>
-
-                                {/* Created Date */}
-                                <Td>
-                                  {person.createdAt
-                                    ? new Date(person.createdAt).toLocaleDateString()
-                                    : "N/A"}
-                                </Td>
-                              </Tr>
-                            );
-                          })
-                        ) : (
+                    <Box overflowX="auto">
+                      <Table variant="simple" size="sm" minW="560px">
+                        <Thead>
                           <Tr>
-                            <Td colSpan={6} textAlign="center" py={8}>
-                              <Text color="gray.500">
-                                No {isSuperAdmin ? "admins" : "users"} found
-                              </Text>
-                            </Td>
+                            <Th>Avatar</Th>
+                            <Th>Name</Th>
+                            <Th>Email</Th>
+                            <Th>Role</Th>
+                            <Th>Status</Th>
+                            <Th>Created</Th>
                           </Tr>
-                        )}
-                      </Tbody>
+                        </Thead>
 
-                    </Table>
+                        <Tbody>
+                          {(isSuperAdmin ? currentAdmins : currentUsers).length > 0 ? (
+                            (isSuperAdmin ? currentAdmins : currentUsers).map((person, i) => {
+                              const displayName = person?.name ?
+                                getSafeString(person.name) :
+                                (person?.firstName || person?.lastName) ?
+                                  getSafeString((person.firstName || "") + " " + (person.lastName || "")).trim() :
+                                  "N/A";
+
+                              return (
+                                <Tr key={person._id || i}>
+                                  <Td>
+                                    <Avatar
+                                      size="sm"
+                                      name={displayName}
+                                      bg="linear-gradient(135deg, #7c3aed, #a855f7)"
+                                      color="white"
+                                    />
+                                  </Td>
+                                  <Td fontWeight="600" color="#1e1b3a">
+                                    {displayName}
+                                  </Td>
+                                  <Td color="#6b6890">
+                                    {getSafeString(person.email)}
+                                  </Td>
+                                  <Td>
+                                    <Badge colorScheme={getRoleColor(getSafeString(person.role))}>
+                                      {getSafeString(person.role)}
+                                    </Badge>
+                                  </Td>
+                                  <Td>
+                                    <Badge colorScheme={getStatusColor(person.status)}>
+                                      {getSafeString(person.status) || "Active"}
+                                    </Badge>
+                                  </Td>
+                                  <Td color="#6b6890">
+                                    {person.createdAt
+                                      ? new Date(person.createdAt).toLocaleDateString()
+                                      : "N/A"}
+                                  </Td>
+                                </Tr>
+                              );
+                            })
+                          ) : (
+                            <Tr>
+                              <Td colSpan={6} textAlign="center" py={8}>
+                                <Text color="#6b6890">
+                                  No {isSuperAdmin ? "admins" : "users"} found
+                                </Text>
+                              </Td>
+                            </Tr>
+                          )}
+                        </Tbody>
+                      </Table>
+                    </Box>
 
                     {/* Pagination */}
                     {(isSuperAdmin ? adminData.createdAdmins.length : adminData.allUsers.length) >
                       (isSuperAdmin ? adminsPerPage : usersPerPage) && (
                         <Flex
                           justifyContent="space-between"
+                          alignItems="center"
                           mt={4}
                           px={2}
-                          fontSize={{ base: "sm", md: "md" }}
+                          gap={2}
+                          flexWrap="wrap"
                         >
                           <Button
                             size="sm"
+                            variant="outline"
                             onClick={() => setCurrentPage(p => Math.max(p - 1, 1))}
                             isDisabled={currentPage === 1}
                           >
                             Previous
                           </Button>
 
-                          <Text>
+                          <Text fontSize="sm" color="#6b6890" fontWeight="600">
                             Page {currentPage} of{" "}
                             {isSuperAdmin ? totalAdminPages : totalUserPages}
                           </Text>
 
                           <Button
                             size="sm"
+                            variant="outline"
                             onClick={() =>
                               setCurrentPage(p =>
                                 Math.min(
@@ -943,183 +892,109 @@ export default function AdminProfile() {
               </Card>
             )}
 
-
             {currentView === "products" && (
-              <Card
-                p={{ base: 3, md: 5 }}
-                bg={cardBg}
-                w="100%"
-                overflowX="auto"
-                fontFamily="'Poppins', sans-serif"
-              >
-                {/* Header */}
+              <Card p={{ base: 3, md: 5 }} w="100%" overflowX="auto">
                 <Flex
                   justify="space-between"
                   align="center"
                   mb={4}
-                  flexDirection={{ base: "column", sm: "row" }}
+                  flexWrap="wrap"
                   gap={2}
                 >
-                  <Text
-                    fontSize={{ base: "md", md: "lg" }}
-                    fontWeight="bold"
-                  >
+                  <Text fontSize={{ base: "md", md: "lg" }} fontWeight="bold" color="#1e1b3a">
                     Your Products
                   </Text>
 
-                  <Badge
-                    colorScheme="green"
-                    fontSize={{ base: "xs", sm: "sm" }}
-                    px={3}
-                    py={1}
-                  >
+                  <Badge colorScheme="green" fontSize="xs" px={3} py={1}>
                     Total: {adminData.adminProducts.length}
                   </Badge>
                 </Flex>
 
-                {/* Loader */}
                 {dataLoading ? (
                   <Flex justify="center" py={8}>
-                    <Spinner size="lg" />
+                    <Spinner size="lg" color="#7c3aed" />
                   </Flex>
                 ) : (
                   <>
-                    {/* Responsive Table (same pattern as Users) */}
-                    <Table
-                      variant="simple"
-                      size="sm"
-                    >
-                      {/* Desktop Headers */}
-                      <Thead display={{ base: "none", md: "table-header-group" }}>
-                        <Tr>
-                          <Th>Name</Th>
-                          <Th>Category</Th>
-                          <Th>Price</Th>
-                          <Th>Stock</Th>
-                          <Th>Status</Th>
-                          <Th>Created</Th>
-                        </Tr>
-                      </Thead>
+                    <Box overflowX="auto">
+                      <Table variant="simple" size="sm" minW="560px">
+                        <Thead>
+                          <Tr>
+                            <Th>Name</Th>
+                            <Th>Category</Th>
+                            <Th>Price</Th>
+                            <Th>Stock</Th>
+                            <Th>Status</Th>
+                            <Th>Created</Th>
+                          </Tr>
+                        </Thead>
 
-                      <Tbody>
-                        {currentProducts.length > 0 ? (
-                          currentProducts.map((product, i) => (
-                            <Tr
-                              key={i}
-                              fontSize={{ base: "sm", md: "md" }}
-                              display={{ base: "block", md: "table-row" }}
-                              borderBottom={{ base: "1px solid #eee", md: "none" }}
-                              p={{ base: 2, md: 0 }}
-                            >
-                              {/* MOBILE TOP SECTION */}
-                              <Td
-                                display={{ base: "flex", md: "table-cell" }}
-                                flexDirection="column"
-                                gap={1}
-                                py={2}
-                                border="none"
-                              >
-                                {/* NAME — always visible on mobile */}
-                                <Text fontWeight="bold" display={{ md: "none" }}>
+                        <Tbody>
+                          {currentProducts.length > 0 ? (
+                            currentProducts.map((product, i) => (
+                              <Tr key={i}>
+                                <Td fontWeight="600" color="#1e1b3a">
                                   {getSafeString(product.name)}
-                                </Text>
-
-                                {/* PRICE — small screen highlight */}
-                                <Text
-                                  fontSize="xs"
-                                  color="gray.500"
-                                  display={{ md: "none" }}
-                                >
-                                  ₹{product.price ?? "-"}
-                                </Text>
-
-                                {/* DESKTOP NAME */}
-                                <Box display={{ base: "none", md: "block" }}>
-                                  {getSafeString(product.name)}
-                                </Box>
-                              </Td>
-
-                              {/* CATEGORY */}
-                              <Td display={{ base: "none", md: "table-cell" }}>
-                                <Badge colorScheme="purple" variant="subtle">
-                                  {getSafeString(product.category)}
-                                </Badge>
-                              </Td>
-
-                              {/* PRICE */}
-                              <Td display={{ base: "none", md: "table-cell" }}>
-                                ₹{product.price ?? "-"}
-                              </Td>
-
-                              {/* STOCK */}
-                              <Td>
-                                <Badge
-                                  colorScheme={product.stock > 0 ? "green" : "red"}
-                                  px={2}
-                                  py={1}
-                                  borderRadius="md"
-                                  fontSize="0.75rem"
-                                >
-                                  {product.stock ?? 0} in stock
-                                </Badge>
-                              </Td>
-
-                              {/* STATUS */}
-                              <Td>
-                                <Badge
-                                  colorScheme={getStatusColor(product.status)}
-                                  px={2}
-                                  py={1}
-                                  borderRadius="md"
-                                  fontSize="0.75rem"
-                                >
-                                  {getSafeString(product.status)}
-                                </Badge>
-                              </Td>
-
-                              {/* CREATED DATE */}
-                              <Td>
-                                {product.createdAt
-                                  ? new Date(product.createdAt).toLocaleDateString()
-                                  : "N/A"}
+                                </Td>
+                                <Td>
+                                  <Badge colorScheme="purple" variant="subtle">
+                                    {getSafeString(product.category)}
+                                  </Badge>
+                                </Td>
+                                <Td fontWeight="600">₹{product.price ?? "-"}</Td>
+                                <Td>
+                                  <Badge colorScheme={product.stock > 0 ? "green" : "red"}>
+                                    {product.stock ?? 0} in stock
+                                  </Badge>
+                                </Td>
+                                <Td>
+                                  <Badge colorScheme={getStatusColor(product.status)}>
+                                    {getSafeString(product.status)}
+                                  </Badge>
+                                </Td>
+                                <Td color="#6b6890">
+                                  {product.createdAt
+                                    ? new Date(product.createdAt).toLocaleDateString()
+                                    : "N/A"}
+                                </Td>
+                              </Tr>
+                            ))
+                          ) : (
+                            <Tr>
+                              <Td colSpan={6} textAlign="center" py={8}>
+                                <Text color="#6b6890">No products added yet</Text>
                               </Td>
                             </Tr>
-                          ))
-                        ) : (
-                          <Tr>
-                            <Td colSpan={6} textAlign="center" py={8}>
-                              <Text color="gray.500">No products added yet</Text>
-                            </Td>
-                          </Tr>
-                        )}
-                      </Tbody>
-                    </Table>
+                          )}
+                        </Tbody>
+                      </Table>
+                    </Box>
 
-                    {/* Pagination */}
                     {adminData.adminProducts.length > productsPerPage && (
                       <Flex
                         justifyContent="space-between"
+                        alignItems="center"
                         mt={4}
                         px={2}
-                        fontSize={{ base: "sm", md: "md" }}
-                        flexDirection={{ base: "column", sm: "row" }}
-                        gap={{ base: 3, sm: 0 }}
-                        textAlign="center"
+                        gap={2}
+                        flexWrap="wrap"
                       >
                         <Button
                           size="sm"
+                          variant="outline"
                           onClick={() => setCurrentPage(p => Math.max(p - 1, 1))}
                           isDisabled={currentPage === 1}
                         >
                           Previous
                         </Button>
 
-                        <Text>
+                        <Text fontSize="sm" color="#6b6890" fontWeight="600">
                           Page {currentPage} of {totalProductPages}
                         </Text>
 
                         <Button
                           size="sm"
+                          variant="outline"
                           onClick={() =>
                             setCurrentPage(p => Math.min(p + 1, totalProductPages))
                           }
@@ -1134,10 +1009,6 @@ export default function AdminProfile() {
               </Card>
             )}
 
-
-
-
-
             {currentView === "analytics" && (
               <StockAnalysisComponent
                 products={adminData.adminProducts}
@@ -1147,8 +1018,6 @@ export default function AdminProfile() {
           </>
         )}
       </Grid>
-
-
     </Flex>
   );
 }

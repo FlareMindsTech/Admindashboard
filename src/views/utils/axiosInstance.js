@@ -1,10 +1,14 @@
 //axiosInstance.js
 import axios from "axios";
-import { BASE_URL as CONFIG_BASE_URL } from "../../config";
 
 // --- Configuration ---
-const API_BASE_URL = `${CONFIG_BASE_URL}/api`; // Base URL for axios instance
-const BASE_URL = `${CONFIG_BASE_URL}/api`; // Base URL for fetch calls (includes /api)
+// Read from environment variable with deployed backend fallback
+const RAW_BASE_URL = process.env.REACT_APP_BASE_URL || "https://api.labelaadvi.com";
+
+// Sanitize URL: strip trailing slash and /api if present so we cleanly append /api
+export const SERVER_BASE_URL = (RAW_BASE_URL || "").trim().replace(/\/+$/, "").replace(/\/api$/, "");
+const API_BASE_URL = `${SERVER_BASE_URL}/api`; // Base URL for axios instance
+const BASE_URL = `${SERVER_BASE_URL}/api`; // Base URL for fetch calls (includes /api)
 const TIMEOUT_MS = 10000;
 
 // =========================================================
@@ -22,6 +26,7 @@ axiosInstance.interceptors.request.use(
       localStorage.getItem("token") || sessionStorage.getItem("token");
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+      config.headers.token = token;
     }
     return config;
   },
@@ -41,9 +46,12 @@ adminAxiosInstance.interceptors.request.use(
   (config) => {
     const adminToken =
       localStorage.getItem("adminToken") ||
-      sessionStorage.getItem("adminToken");
+      sessionStorage.getItem("adminToken") ||
+      localStorage.getItem("token") ||
+      sessionStorage.getItem("token");
     if (adminToken) {
       config.headers.Authorization = `Bearer ${adminToken}`;
+      config.headers.token = adminToken;
     }
     return config;
   },
@@ -51,18 +59,39 @@ adminAxiosInstance.interceptors.request.use(
 );
 
 // =========================================================
+// AUTH STORAGE CLEANUP (Targeted keys only)
+// =========================================================
+const AUTH_STORAGE_KEYS = [
+  "token",
+  "adminToken",
+  "user",
+  "admin",
+  "role",
+  "persist:root",
+];
+
+export const removeAuthStorage = () => {
+  for (const key of AUTH_STORAGE_KEYS) {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // ignore storage error
+    }
+    try {
+      sessionStorage.removeItem(key);
+    } catch {
+      // ignore storage error
+    }
+  }
+};
+
+// =========================================================
 // 3️⃣ COMMON RESPONSE INTERCEPTOR (401 Unauthorized handler)
 // =========================================================
 const unauthorizedResponseHandler = (error) => {
   if (error.response && error.response.status === 401) {
     console.warn("⚠️ Unauthorized (401). Clearing auth data...");
-
-    // Clear both localStorage & sessionStorage tokens
-    localStorage.clear();
-    sessionStorage.clear();
-
-    // Optional redirect
-    // window.location.href = "/#/auth/signin";
+    removeAuthStorage();
   }
   return Promise.reject(error);
 };
@@ -101,7 +130,16 @@ export const getAllAdmins = async () => {
       method: "GET",
       headers: { "Content-Type": "application/json", token },
     });
-    if (!response.ok) throw new Error(`Error: ${response.status}`);
+    if (!response.ok) {
+      let errorMessage = `Error: ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.message || errorData.error || errorMessage;
+      } catch {
+        // non-JSON response
+      }
+      throw new Error(errorMessage);
+    }
     return await response.json();
   } catch (error) {
     console.error("Error fetching admins:", error);
@@ -117,7 +155,16 @@ export const createAdmin = async (adminData) => {
       headers: { "Content-Type": "application/json", token },
       body: JSON.stringify(adminData),
     });
-    if (!response.ok) throw new Error(`Error: ${response.status}`);
+    if (!response.ok) {
+      let errorMessage = `Error: ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.message || errorData.error || errorMessage;
+      } catch {
+        // non-JSON response
+      }
+      throw new Error(errorMessage);
+    }
     return await response.json();
   } catch (error) {
     console.error("Error creating admin:", error);
@@ -133,7 +180,16 @@ export const updateAdmin = async (adminId, updatedData) => {
       headers: { "Content-Type": "application/json", token },
       body: JSON.stringify(updatedData),
     });
-    if (!response.ok) throw new Error(`Error: ${response.status}`);
+    if (!response.ok) {
+      let errorMessage = `Error: ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.message || errorData.error || errorMessage;
+      } catch {
+        // non-JSON response
+      }
+      throw new Error(errorMessage);
+    }
     return await response.json();
   } catch (error) {
     console.error("Error updating admin:", error);
@@ -153,7 +209,16 @@ export const inActiveAdmin = async (adminId) => {
       },
     });
 
-    if (!response.ok) throw new Error(`Error: ${response.status}`);
+    if (!response.ok) {
+      let errorMessage = `Error: ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.message || errorData.error || errorMessage;
+      } catch {
+        // non-JSON response
+      }
+      throw new Error(errorMessage);
+    }
 
     return await response.json();   // Example: { message: "Admin marked as Inactive successfully" }
 
@@ -172,7 +237,16 @@ export const getAllCategories = async () => {
       method: "GET",
       headers: { "Content-Type": "application/json", token },
     });
-    if (!response.ok) throw new Error(`Error: ${response.status}`);
+    if (!response.ok) {
+      let errorMessage = `Error: ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.message || errorData.error || errorMessage;
+      } catch {
+        // non-JSON response
+      }
+      throw new Error(errorMessage);
+    }
     return await response.json();
   } catch (error) {
     console.error("Error fetching categories:", error);
@@ -183,17 +257,35 @@ export const getAllCategories = async () => {
 export const createCategories = async (categoryData) => {
   try {
     const token = getToken();
+    const isFormData = typeof FormData !== "undefined" && categoryData instanceof FormData;
+    const headers = isFormData
+      ? { token }
+      : { "Content-Type": "application/json", token };
+
     const response = await fetch(`${BASE_URL}/categories/create`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", token },
-      body: JSON.stringify(categoryData),
+      headers,
+      body: isFormData ? categoryData : JSON.stringify(categoryData),
     });
     if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.message || `Error: ${response.status}`);
+      let errorMsg = `Error: ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMsg = errorData.message || errorMsg;
+      } catch {
+        // non-JSON response
+      }
+      throw new Error(errorMsg);
     }
     return await response.json();
   } catch (error) {
+    if (error?.name === "TypeError" && String(error.message).includes("Failed to fetch")) {
+      const friendly = new Error(
+        "Upload blocked or image exceeds server proxy size limit (try an image under 1MB, or configure Nginx client_max_body_size)."
+      );
+      console.error("Error creating category:", friendly);
+      throw friendly;
+    }
     console.error("Error creating category:", error);
     throw error;
   }
@@ -202,14 +294,35 @@ export const createCategories = async (categoryData) => {
 export const updateCategories = async (categoryId, updatedData) => {
   try {
     const token = getToken();
+    const isFormData = typeof FormData !== "undefined" && updatedData instanceof FormData;
+    const headers = isFormData
+      ? { token }
+      : { "Content-Type": "application/json", token };
+
     const response = await fetch(`${BASE_URL}/categories/update/${categoryId}`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json", token },
-      body: JSON.stringify(updatedData),
+      headers,
+      body: isFormData ? updatedData : JSON.stringify(updatedData),
     });
-    if (!response.ok) throw new Error(`Error: ${response.status}`);
+    if (!response.ok) {
+      let errorMsg = `Error: ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMsg = errorData.message || errorMsg;
+      } catch {
+        // non-JSON response
+      }
+      throw new Error(errorMsg);
+    }
     return await response.json();
   } catch (error) {
+    if (error?.name === "TypeError" && String(error.message).includes("Failed to fetch")) {
+      const friendly = new Error(
+        "Upload blocked or image exceeds server proxy size limit (try an image under 1MB, or configure Nginx client_max_body_size)."
+      );
+      console.error("Error updating category:", friendly);
+      throw friendly;
+    }
     console.error("Error updating category:", error);
     throw error;
   }
@@ -224,7 +337,16 @@ export const deleteCategory = async (categoryId) => {
       headers: { "Content-Type": "application/json", token },
     });
 
-    if (!response.ok) throw new Error(`Error: ${response.status}`);
+    if (!response.ok) {
+      let errorMessage = `Error: ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.message || errorData.error || errorMessage;
+      } catch {
+        // non-JSON response
+      }
+      throw new Error(errorMessage);
+    }
 
     return await response.json();
   } catch (error) {
@@ -234,6 +356,68 @@ export const deleteCategory = async (categoryId) => {
 };
 
 
+// Controlled 30 System Main Colors (read-only mirror used only if /api/colors endpoint is not yet reachable)
+export const SYSTEM_MAIN_COLORS = [
+  { _id: "black", sortOrder: 1, name: "Black", slug: "black", hex: "#181416", isFallback: true },
+  { _id: "white", sortOrder: 2, name: "White", slug: "white", hex: "#faf7f2", border: "#dcd1c4", isLight: true, isFallback: true },
+  { _id: "red", sortOrder: 3, name: "Red", slug: "red", hex: "#b91c2c", isFallback: true },
+  { _id: "maroon", sortOrder: 4, name: "Maroon", slug: "maroon", hex: "#822735", isFallback: true },
+  { _id: "pink", sortOrder: 5, name: "Pink", slug: "pink", hex: "#ec6c9f", isFallback: true },
+  { _id: "rose", sortOrder: 6, name: "Rose", slug: "rose", hex: "#b56576", isFallback: true },
+  { _id: "magenta", sortOrder: 7, name: "Magenta", slug: "magenta", hex: "#c2185b", isFallback: true },
+  { _id: "purple", sortOrder: 8, name: "Purple", slug: "purple", hex: "#6a307d", isFallback: true },
+  { _id: "lavender", sortOrder: 9, name: "Lavender", slug: "lavender", hex: "#a78bfa", isLight: true, isFallback: true },
+  { _id: "blue", sortOrder: 10, name: "Blue", slug: "blue", hex: "#1d4ed8", isFallback: true },
+  { _id: "navy-blue", sortOrder: 11, name: "Navy Blue", slug: "navy-blue", hex: "#172554", isFallback: true },
+  { _id: "sky-blue", sortOrder: 12, name: "Sky Blue", slug: "sky-blue", hex: "#5ba4cf", isFallback: true },
+  { _id: "green", sortOrder: 13, name: "Green", slug: "green", hex: "#15803d", isFallback: true },
+  { _id: "dark-green", sortOrder: 14, name: "Dark Green", slug: "dark-green", hex: "#0f4c3a", isFallback: true },
+  { _id: "mint-green", sortOrder: 15, name: "Mint Green", slug: "mint-green", hex: "#6ee7b7", isLight: true, isFallback: true },
+  { _id: "yellow", sortOrder: 16, name: "Yellow", slug: "yellow", hex: "#eab308", isLight: true, isFallback: true },
+  { _id: "mustard", sortOrder: 17, name: "Mustard", slug: "mustard", hex: "#ca8a04", isFallback: true },
+  { _id: "orange", sortOrder: 18, name: "Orange", slug: "orange", hex: "#d9531e", isFallback: true },
+  { _id: "peach", sortOrder: 19, name: "Peach", slug: "peach", hex: "#f4a28c", isLight: true, isFallback: true },
+  { _id: "brown", sortOrder: 20, name: "Brown", slug: "brown", hex: "#78350f", isFallback: true },
+  { _id: "beige", sortOrder: 21, name: "Beige", slug: "beige", hex: "#d6c3a5", border: "#c4b092", isLight: true, isFallback: true },
+  { _id: "cream", sortOrder: 22, name: "Cream", slug: "cream", hex: "#f5ebd6", border: "#d8cbb0", isLight: true, isFallback: true },
+  { _id: "gold", sortOrder: 23, name: "Gold", slug: "gold", hex: "#c5a059", isFallback: true },
+  { _id: "silver", sortOrder: 24, name: "Silver", slug: "silver", hex: "#9ca3af", border: "#7e8591", isLight: true, isFallback: true },
+  { _id: "grey", sortOrder: 25, name: "Grey", slug: "grey", hex: "#6b7280", isFallback: true },
+  { _id: "teal", sortOrder: 26, name: "Teal", slug: "teal", hex: "#0d9488", isFallback: true },
+  { _id: "turquoise", sortOrder: 27, name: "Turquoise", slug: "turquoise", hex: "#14b8a6", isFallback: true },
+  { _id: "wine", sortOrder: 28, name: "Wine", slug: "wine", hex: "#5b1929", isFallback: true },
+  { _id: "coral", sortOrder: 29, name: "Coral", slug: "coral", hex: "#f26b5b", isFallback: true },
+  { _id: "multicolor", sortOrder: 30, name: "Multicolor", slug: "multicolor", hex: "#c5a059", isMulticolor: true, isFallback: true },
+];
+
+// ----- Color APIs -----
+export const getAllColors = async () => {
+  try {
+    const response = await fetch(`${BASE_URL}/colors`, {
+      method: "GET",
+      headers: { "Content-Type": "application/json" },
+    });
+    if (!response.ok) {
+      let errorMessage = `Error: ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.message || errorData.error || errorMessage;
+      } catch {
+        // non-JSON response
+      }
+      throw new Error(errorMessage);
+    }
+    const payload = await response.json();
+    if (Array.isArray(payload?.data) && payload.data.length > 0) {
+      return payload;
+    }
+    return { success: true, count: SYSTEM_MAIN_COLORS.length, data: SYSTEM_MAIN_COLORS, fromFallback: true };
+  } catch (error) {
+    console.warn("Color API unreachable, using controlled 30 Main Colors list:", error?.message);
+    return { success: true, count: SYSTEM_MAIN_COLORS.length, data: SYSTEM_MAIN_COLORS, fromFallback: true };
+  }
+};
+
 // ----- Product APIs -----
 export const getAllProducts = async () => {
   try {
@@ -242,7 +426,16 @@ export const getAllProducts = async () => {
       method: "GET",
       headers: { "Content-Type": "application/json", token },
     });
-    if (!response.ok) throw new Error(`Error: ${response.status}`);
+    if (!response.ok) {
+      let errorMessage = `Error: ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.message || errorData.error || errorMessage;
+      } catch {
+        // non-JSON response
+      }
+      throw new Error(errorMessage);
+    }
     return await response.json();
   } catch (error) {
     console.error("Error fetching products:", error);
@@ -324,7 +517,16 @@ export const updateProducts = async (productId, updatedData) => {
       headers: { "Content-Type": "application/json", token },
       body: JSON.stringify(updatedData),
     });
-    if (!response.ok) throw new Error(`Error: ${response.status}`);
+    if (!response.ok) {
+      let errorMessage = `Error: ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.message || errorData.error || errorMessage;
+      } catch {
+        // non-JSON response
+      }
+      throw new Error(errorMessage);
+    }
     return await response.json();
   } catch (error) {
     console.error("Error updating product:", error);
@@ -339,7 +541,16 @@ export const deleteProducts = async (productId) => {
       method: "DELETE",
       headers: { "Content-Type": "application/json", token },
     });
-    if (!response.ok) throw new Error(`Error: ${response.status}`);
+    if (!response.ok) {
+      let errorMessage = `Error: ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.message || errorData.error || errorMessage;
+      } catch {
+        // non-JSON response
+      }
+      throw new Error(errorMessage);
+    }
     return await response.json();
   } catch (error) {
     console.error("Error deleting product:", error);
@@ -347,15 +558,37 @@ export const deleteProducts = async (productId) => {
   }
 };
 
+const buildQueryString = (params = {}) => {
+  const clean = {};
+  Object.entries(params || {}).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== "") clean[k] = String(v);
+  });
+  const qs = new URLSearchParams(clean).toString();
+  return qs ? `?${qs}` : "";
+};
+
 // ----- User APIs -----
-export const getAllUsers = async () => {
+export const getAllUsers = async (params = {}) => {
   try {
     const token = getToken();
-    const response = await fetch(`${BASE_URL}/users/all`, {
+    const qs = buildQueryString(params);
+    const response = await fetch(`${BASE_URL}/users/all${qs}`, {
       method: "GET",
       headers: { "Content-Type": "application/json", token },
     });
-    if (!response.ok) throw new Error(`Error: ${response.status}`);
+    if (response.status === 404) {
+      return { success: true, users: [], totalUsers: 0 };
+    }
+    if (!response.ok) {
+      let errorMessage = `Error: ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.message || errorData.error || errorMessage;
+      } catch {
+        // non-JSON response
+      }
+      throw new Error(errorMessage);
+    }
     return await response.json();
   } catch (error) {
     console.error("Error fetching users:", error);
@@ -371,7 +604,16 @@ export const createUser = async (userData) => {
       headers: { "Content-Type": "application/json", token },
       body: JSON.stringify(userData),
     });
-    if (!response.ok) throw new Error(`Error: ${response.status}`);
+    if (!response.ok) {
+      let errorMessage = `Error: ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.message || errorData.error || errorMessage;
+      } catch {
+        // non-JSON response
+      }
+      throw new Error(errorMessage);
+    }
     return await response.json();
   } catch (error) {
     console.error("Error creating user:", error);
@@ -387,7 +629,16 @@ export const updateUser = async (userId, updatedData) => {
       headers: { "Content-Type": "application/json", token },
       body: JSON.stringify(updatedData),
     });
-    if (!response.ok) throw new Error(`Error: ${response.status}`);
+    if (!response.ok) {
+      let errorMessage = `Error: ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.message || errorData.error || errorMessage;
+      } catch {
+        // non-JSON response
+      }
+      throw new Error(errorMessage);
+    }
     return await response.json();
   } catch (error) {
     console.error("Error updating user:", error);
@@ -406,7 +657,16 @@ export const deleteUser = async (userId) => {
       },
     });
 
-    if (!response.ok) throw new Error(`Error: ${response.status}`);
+    if (!response.ok) {
+      let errorMessage = `Error: ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.message || errorData.error || errorMessage;
+      } catch {
+        // non-JSON response
+      }
+      throw new Error(errorMessage);
+    }
     return await response.json();
   } catch (error) {
     console.error("Error deleting user:", error);
@@ -415,14 +675,23 @@ export const deleteUser = async (userId) => {
 };
 
 
-export const getAllOrders = async () => {
+export const getAllOrders = async (params = {}) => {
   try {
     const token = getToken();
-    const response = await fetch(`${BASE_URL}/orders/all`, {
+    const response = await fetch(`${BASE_URL}/orders/all${buildQueryString(params)}`, {
       method: "GET",
       headers: { "Content-Type": "application/json", token },
     });
-    if (!response.ok) throw new Error(`Error: ${response.status}`);
+    if (!response.ok) {
+      let errorMessage = `Error: ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.message || errorData.error || errorMessage;
+      } catch {
+        // non-JSON response
+      }
+      throw new Error(errorMessage);
+    }
     return await response.json();
   } catch (error) {
     console.error("Error fetching Orders:", error);
@@ -430,13 +699,66 @@ export const getAllOrders = async () => {
   }
 };
 
-export const createOrders = async (categoryData) => {
+export const getAdminMe = async () => {
+  const response = await adminAxiosInstance.get("/admins/me");
+  return response.data;
+};
+
+export const getAdminById = async (adminId) => {
+  const response = await adminAxiosInstance.get(`/admins/byId/${adminId}`);
+  return response.data;
+};
+
+export const getDashboardSummary = async (params = {}) => {
+  const response = await adminAxiosInstance.get(`/admin/dashboard/summary${buildQueryString(params)}`);
+  return response.data;
+};
+
+export const getDashboardRevenue = async (params = {}) => {
+  const response = await adminAxiosInstance.get(`/admin/dashboard/revenue${buildQueryString(params)}`);
+  return response.data;
+};
+
+export const getDashboardOrders = async (params = {}) => {
+  const response = await adminAxiosInstance.get(`/admin/dashboard/orders${buildQueryString(params)}`);
+  return response.data;
+};
+
+export const getDashboardProducts = async (params = {}) => {
+  const response = await adminAxiosInstance.get(`/admin/dashboard/products${buildQueryString(params)}`);
+  return response.data;
+};
+
+export const getDashboardCategories = async (params = {}) => {
+  const response = await adminAxiosInstance.get(`/admin/dashboard/categories${buildQueryString(params)}`);
+  return response.data;
+};
+
+export const refundOrder = async (orderId, amount, reason) => {
+  const response = await adminAxiosInstance.post(`/orders/refund/${orderId}`, { amount, reason });
+  return response.data;
+};
+
+export const cancelOrderAdmin = async (orderId, reason) => {
+  const response = await adminAxiosInstance.post(`/orders/cancel/${orderId}`, { reason });
+  return response.data;
+};
+
+export const updateOrderReturnStatus = async (orderId, returnStatus, note) => {
+  const response = await adminAxiosInstance.put(`/orders/return-status/${orderId}`, {
+    returnStatus,
+    note,
+  });
+  return response.data;
+};
+
+export const createOrders = async (orderData) => {
   try {
     const token = getToken();
-    const response = await fetch(`${BASE_URL}/Orders/create`, {
+    const response = await fetch(`${BASE_URL}/orders/create`, {
       method: "POST",
       headers: { "Content-Type": "application/json", token },
-      body: JSON.stringify(categoryData),
+      body: JSON.stringify(orderData),
     });
     if (!response.ok) {
       const errorData = await response.json();
@@ -444,7 +766,7 @@ export const createOrders = async (categoryData) => {
     }
     return await response.json();
   } catch (error) {
-    console.error("Error creating category:", error);
+    console.error("Error creating order:", error);
     throw error;
   }
 };
@@ -510,6 +832,13 @@ export const uploadProductImage = async (productId, file) => {
 
     return await res.json();
   } catch (error) {
+    if (error?.name === "TypeError" && String(error.message).includes("Failed to fetch")) {
+      const friendly = new Error(
+        "Upload blocked or image exceeds server proxy size limit (try an image under 1MB, or configure Nginx client_max_body_size)."
+      );
+      console.error("Error uploading image:", friendly);
+      throw friendly;
+    }
     console.error("Error uploading image:", error);
     throw error;
   }
@@ -528,7 +857,16 @@ export const deleteProductImage = async (productId, public_id) => {
       body: JSON.stringify({ productId, public_id }),
     });
 
-    if (!response.ok) throw new Error(`Error: ${response.status}`);
+    if (!response.ok) {
+      let errorMessage = `Error: ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.message || errorData.error || errorMessage;
+      } catch {
+        // non-JSON response
+      }
+      throw new Error(errorMessage);
+    }
     return await response.json();
   } catch (error) {
     console.error("Error deleting image:", error);

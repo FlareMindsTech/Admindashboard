@@ -1,9 +1,10 @@
 const PanelContent = {
   baseStyle: {
-    ms: "auto",
-    me: "auto",
-    ps: "15px",
-    pe: "15px",
+    width: "100%",
+    flex: "1",
+    display: "flex",
+    flexDirection: "column",
+    minWidth: 0,
   },
 };
 

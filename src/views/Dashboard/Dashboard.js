@@ -1,32 +1,38 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Box,
   Flex,
+  Grid,
   Text,
-  IconButton,
-  Input,
-  Avatar,
   Heading,
   Stat,
   StatLabel,
   StatNumber,
   SimpleGrid,
   Badge,
-  useColorModeValue,
   VStack,
   HStack,
-  Progress,
-  Tooltip,
   Spinner,
   Button,
+  Table,
+  Thead,
+  Tbody,
+  Tr,
+  Th,
+  Td,
   useBreakpointValue,
 } from '@chakra-ui/react';
-import { SearchIcon } from '@chakra-ui/icons';
-import { FiBell, FiShoppingCart, FiUsers, FiDollarSign, FiMapPin, FiPackage, FiRefreshCw } from 'react-icons/fi';
+import { FiShoppingCart, FiDollarSign, FiMapPin, FiPackage, FiRefreshCw } from 'react-icons/fi';
 import ReactApexChart from 'react-apexcharts';
 
 // Import your order data function
-import { getAllOrders, getAllCategories } from '../utils/axiosInstance';
+import {
+  getAllCategories,
+  getAllOrders,
+  getDashboardSummary,
+  getDashboardProducts,
+  getDashboardCategories,
+} from '../utils/axiosInstance';
 
 // Import your custom Card components
 import Card from "components/Card/Card.js";
@@ -567,37 +573,60 @@ const processOrdersData = (orders, categories = []) => {
   };
 };
 
+const PURPLE_CHART_PALETTE = [
+  '#6d28d9',
+  '#7c3aed',
+  '#8b5cf6',
+  '#a855f7',
+  '#c084fc',
+  '#d8b4fe',
+];
+
 // Modern 3D City Map Component (simplified for brevity)
 const ModernCityMap = ({ districts, onDistrictHover, hoveredDistrict, loading }) => {
   if (loading) {
     return (
-      <Flex justify="center" align="center" height="100%" bg="gray.50" borderRadius="lg">
+      <Flex justify="center" align="center" height="100%" bg="rgba(245, 240, 255, 0.5)" borderRadius="16px">
         <VStack spacing={3}>
-          <Spinner size="lg" color="#7b2cbf" />
-          <Text color="gray.500" fontSize="sm">Loading city data...</Text>
+          <Spinner size="lg" color="#7c3aed" />
+          <Text color="#6b6890" fontSize="sm">Loading city data...</Text>
         </VStack>
       </Flex>
     );
   }
 
   return (
-    <Box position="relative" width="100%" height="100%">
-      <Flex justify="center" align="center" height="100%" bg="gray.50" borderRadius="lg">
-        <VStack spacing={4}>
-          <Text fontSize="lg" fontWeight="bold" color="gray.700">
+    <Box position="relative" width="100%" minH="240px">
+      <Flex justify="center" align="center" minH="240px" p={4} bg="rgba(245, 240, 255, 0.45)" borderRadius="16px">
+        <VStack spacing={4} w="100%">
+          <Text fontSize="md" fontWeight="700" color="#1e1b3a">
             Order Distribution Map
           </Text>
-          <Text color="gray.500" textAlign="center">
+          <Text color="#6b6890" fontSize="sm" textAlign="center">
             Visualizing orders across {districts.length} districts
           </Text>
-          <SimpleGrid columns={2} spacing={4} mt={4}>
-            {districts.slice(0, 6).map((district, index) => (
-              <Box key={district.name} p={3} bg="white" borderRadius="md" shadow="sm">
-                <Text fontWeight="medium">{district.name}</Text>
-                <Text color="red.500" fontSize="sm">{district.orders} orders</Text>
-              </Box>
-            ))}
-          </SimpleGrid>
+          {districts.length > 0 ? (
+            <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={3} w="100%">
+              {districts.slice(0, 6).map((district) => (
+                <Flex
+                  key={district.name}
+                  p={3}
+                  bg="rgba(255, 255, 255, 0.8)"
+                  borderRadius="12px"
+                  border="1px solid rgba(124, 58, 237, 0.12)"
+                  justify="space-between"
+                  align="center"
+                >
+                  <Text fontWeight="600" color="#1e1b3a" fontSize="sm">{district.name}</Text>
+                  <Badge bg="#f5f0ff" color="#5b21b6" fontSize="xs">
+                    {district.orders} orders
+                  </Badge>
+                </Flex>
+              ))}
+            </SimpleGrid>
+          ) : (
+            <Text color="#a29fc4" fontSize="sm">No data yet</Text>
+          )}
         </VStack>
       </Flex>
     </Box>
@@ -606,15 +635,21 @@ const ModernCityMap = ({ districts, onDistrictHover, hoveredDistrict, loading })
 
 // Recent Orders Component
 const RecentOrders = ({ orders, loading }) => {
-  const accent = '#5a189a';
+  const accent = '#7c3aed';
 
-  const getStatusColor = (status) => {
+  const getStatusBadgeProps = (status) => {
     switch (status?.toLowerCase()) {
-      case 'delivered': return 'green';
-      case 'completed': return 'blue';
-      case 'confirmed': return 'orange';
-      case 'pending': return 'yellow';
-      default: return 'gray';
+      case 'delivered':
+      case 'completed':
+        return { bg: '#dcfce7', color: '#166534' };
+      case 'confirmed':
+      case 'pending':
+        return { bg: '#fef3c7', color: '#92400e' };
+      case 'cancelled':
+      case 'refunded':
+        return { bg: '#fee2e2', color: '#991b1b' };
+      default:
+        return { bg: '#f5f0ff', color: '#5b21b6' };
     }
   };
 
@@ -625,71 +660,75 @@ const RecentOrders = ({ orders, loading }) => {
 
   if (loading) {
     return (
-      <Flex justify="center" align="center" height="100%">
-        <Spinner size="sm" color={accent} />
+      <Flex justify="center" align="center" py={8}>
+        <Spinner size="md" color={accent} />
       </Flex>
     );
   }
 
-  if (orders.length === 0) {
-    return (
-      <Text color="gray.500" textAlign="center" fontSize="sm">
-        No recent orders available
-      </Text>
-    );
-  }
-
   return (
-    <VStack spacing={3} align="stretch" maxH="200px" overflowY="auto">
-      {orders.map((order) => (
-        <Box
-          key={order.id}
-          p={3}
-          borderRadius="md"
-          bg="white"
-          boxShadow="sm"
-          border="1px solid"
-          borderColor="gray.100"
-          _hover={{ bg: 'gray.50' }}
-        >
-          <Flex justify="space-between" align="start" mb={2}>
-            <Badge
-              colorScheme={getStatusColor(order.status)}
-              fontSize="xs"
-              textTransform="capitalize"
-            >
-              {order.status}
-            </Badge>
-            <Text fontSize="sm" fontWeight="bold" color={accent}>
-              ₹{order.amount}
-            </Text>
-          </Flex>
-
-          <Text fontSize="sm" color="gray.700" mb={1}>
-            {truncateAddress(order.address)}
-          </Text>
-
-          <Flex justify="space-between" align="center">
-            <Badge variant="subtle" colorScheme="gray" fontSize="xs">
-              {order.district}
-            </Badge>
-            <Text fontSize="xs" color="gray.500">
-              Order #{order.id.slice(-6)}
-            </Text>
-          </Flex>
-        </Box>
-      ))}
-    </VStack>
+    <Box overflowX="auto">
+      <Table variant="simple" minW="560px">
+        <Thead>
+          <Tr>
+            <Th>Order</Th>
+            <Th>Address</Th>
+            <Th>District</Th>
+            <Th>Amount</Th>
+            <Th>Status</Th>
+          </Tr>
+        </Thead>
+        <Tbody>
+          {orders.length === 0 ? (
+            <Tr>
+              <Td colSpan={5} textAlign="center" color="#6b6890" py="28px">
+                No orders yet
+              </Td>
+            </Tr>
+          ) : (
+            orders.map((order) => {
+              const badgeStyle = getStatusBadgeProps(order.status);
+              return (
+                <Tr key={order.id}>
+                  <Td fontWeight="600" color="#1e1b3a" whiteSpace="nowrap">
+                    #{String(order.id || '').slice(-6) || '—'}
+                  </Td>
+                  <Td color="#6b6890" maxW="240px" isTruncated>
+                    {truncateAddress(order.address)}
+                  </Td>
+                  <Td whiteSpace="nowrap">
+                    <Badge bg="#f5f0ff" color="#5b21b6">
+                      {order.district || '—'}
+                    </Badge>
+                  </Td>
+                  <Td fontWeight="700" color="#1e1b3a" whiteSpace="nowrap">
+                    ₹{(order.amount || 0).toLocaleString()}
+                  </Td>
+                  <Td whiteSpace="nowrap">
+                    <Badge bg={badgeStyle.bg} color={badgeStyle.color} textTransform="capitalize">
+                      {order.status || '—'}
+                    </Badge>
+                  </Td>
+                </Tr>
+              );
+            })
+          )}
+        </Tbody>
+      </Table>
+    </Box>
   );
 };
 
 // Enhanced Category Donut Chart Component with Product Details
 const CategoryDonutChart = ({ categoryStats, productStats, loading, activeView, onViewChange }) => {
-  const accent = '#5a189a';
-  const isMobile = useBreakpointValue({ base: true, md: false });
+  const accent = '#7c3aed';
+  const isMobile = useBreakpointValue({ base: true, sm: false });
 
   const currentStats = activeView === 'categories' ? categoryStats : productStats;
-  const chartTitle = activeView === 'categories' ? 'Sales by Category' : 'Top Products';
+  const chartTitle = activeView === 'categories' ? 'Sales by category' : 'Top products';
+  const purpleColors = currentStats.labels.map(
+    (_, idx) => PURPLE_CHART_PALETTE[idx % PURPLE_CHART_PALETTE.length]
+  );
 
   // Chart options
   const donutChartOptions = {
@@ -701,7 +740,7 @@ const CategoryDonutChart = ({ categoryStats, productStats, loading, activeView, 
       }
     },
     labels: currentStats.labels,
-    colors: currentStats.colors,
+    colors: purpleColors,
     legend: { show: false },
     dataLabels: {
       enabled: true,
@@ -713,8 +752,8 @@ const CategoryDonutChart = ({ categoryStats, productStats, loading, activeView, 
         top: 1,
         left: 1,
         blur: 1,
-        color: '#000',
-        opacity: 0.45
+        color: '#1e1b3a',
+        opacity: 0.35
       }
     },
     plotOptions: {
@@ -759,97 +798,117 @@ const CategoryDonutChart = ({ categoryStats, productStats, loading, activeView, 
 
   if (loading) {
     return (
-      <Flex justify="center" align="center" height="200px">
+      <Flex justify="center" align="center" minH="240px">
         <Spinner size="lg" color={accent} />
       </Flex>
     );
   }
 
-  if (currentStats.series.length === 0) {
-    return (
-      <Flex justify="center" align="center" height="200px" direction="column">
-        <Text color="gray.500" mb={2}>No {activeView} data available</Text>
-        <Text fontSize="sm" color="gray.400">Orders will appear here once processed</Text>
-      </Flex>
-    );
-  }
-
   return (
-    <Flex direction="column" height="200px">
+    <Flex direction="column" h="100%">
       {/* View Toggle */}
-      <Flex justify="space-between" align="center" mb={4}>
-        <Heading size="sm" color="gray.700">{chartTitle}</Heading>
-        <Button
-          size="xs"
-          variant="outline"
-          onClick={onViewChange}
-          bg={activeView === 'categories' ? accent : 'white'}
-          color={activeView === 'categories' ? 'white' : accent}
-          borderColor={accent}
-          _hover={{ bg: activeView === 'categories' ? accent : `${accent}10` }}
-        >
-          {activeView === 'categories' ? 'Show Products' : 'Show Categories'}
-        </Button>
+      <Flex justify="space-between" align="center" gap="8px" mb="14px" flexWrap="wrap">
+        <Heading as="h3" fontSize="15px" fontWeight="700" color="#1e1b3a">{chartTitle}</Heading>
+        <HStack spacing="4px" bg="#f5f0ff" p="3px" borderRadius="10px">
+          <Button
+            size="xs"
+            borderRadius="8px"
+            px="10px"
+            h="26px"
+            fontWeight="600"
+            bg={activeView === 'categories' ? '#ffffff' : 'transparent'}
+            color={activeView === 'categories' ? '#7c3aed' : '#6b6890'}
+            boxShadow={activeView === 'categories' ? '0 2px 6px rgba(124, 58, 237, 0.15)' : 'none'}
+            _hover={{ color: '#5b21b6', bg: activeView === 'categories' ? '#ffffff' : 'rgba(255,255,255,0.5)' }}
+            onClick={() => activeView !== 'categories' && onViewChange()}
+          >
+            Categories
+          </Button>
+          <Button
+            size="xs"
+            borderRadius="8px"
+            px="10px"
+            h="26px"
+            fontWeight="600"
+            bg={activeView === 'products' ? '#ffffff' : 'transparent'}
+            color={activeView === 'products' ? '#7c3aed' : '#6b6890'}
+            boxShadow={activeView === 'products' ? '0 2px 6px rgba(124, 58, 237, 0.15)' : 'none'}
+            _hover={{ color: '#5b21b6', bg: activeView === 'products' ? '#ffffff' : 'rgba(255,255,255,0.5)' }}
+            onClick={() => activeView !== 'products' && onViewChange()}
+          >
+            Products
+          </Button>
+        </HStack>
       </Flex>
 
-      {/* Chart Content */}
-      <Flex align="center" justify="space-between" flex="1">
-        <Box w={isMobile ? "50%" : "60%"} height="100%">
-          <ReactApexChart
-            options={donutChartOptions}
-            series={currentStats.series}
-            type="donut"
-            height="100%"
-          />
-        </Box>
-        <VStack spacing={3} align="flex-start" w={isMobile ? "50%" : "40%"} pl={4}>
-          <Box>
-            <Text fontWeight="bold" fontSize={{ base: "lg", md: "xl" }} color="gray.800">
-              ₹{currentStats.totalAmount.toLocaleString()}
-            </Text>
-            <Text fontSize="sm" color="gray.500">Total Sales</Text>
+      {currentStats.series.length === 0 ? (
+        <Flex justify="center" align="center" minH="240px" direction="column" textAlign="center" color="#6b6890">
+          <Text fontSize="sm" fontWeight="500">No data yet</Text>
+        </Flex>
+      ) : (
+        <Flex direction={{ base: "column", sm: "row", xl: "column" }} align="center" justify="space-between" gap="14px" flex="1">
+          <Box w={isMobile ? "100%" : { base: "55%", xl: "100%" }} maxW="240px" h="200px">
+            <ReactApexChart
+              options={donutChartOptions}
+              series={currentStats.series}
+              type="donut"
+              height="100%"
+            />
           </Box>
-          <VStack spacing={2} align="flex-start" maxH="120px" overflowY="auto" w="100%">
-            {currentStats.details.map((item, i) => (
-              <HStack key={item.name} spacing={3} w="100%" justify="space-between">
-                <HStack spacing={2} flex="1">
-                  <Box w={2} h={2} bg={currentStats.colors[i]} borderRadius="full" flexShrink={0} />
-                  <VStack spacing={0} align="flex-start" flex="1">
-                    <Text fontSize="xs" color="gray.700" noOfLines={1} fontWeight="medium">
-                      {item.name}
-                    </Text>
-                    {activeView === 'products' && (
-                      <Text fontSize="xs" color="gray.500" noOfLines={1}>
-                        {item.category}
+          <VStack spacing={2} align="stretch" w="100%">
+            <Flex justify="space-between" align="center" pb={1} borderBottom="1px solid rgba(124, 58, 237, 0.10)">
+              <Text fontSize="xs" color="#6b6890">Total Sales</Text>
+              <Text fontWeight="700" fontSize="md" color="#1e1b3a">
+                ₹{currentStats.totalAmount.toLocaleString()}
+              </Text>
+            </Flex>
+            <VStack spacing={2} align="stretch" maxH="140px" overflowY="auto" w="100%">
+              {currentStats.details.map((item, i) => (
+                <HStack key={item.name} spacing={3} w="100%" justify="space-between">
+                  <HStack spacing={2} flex="1" minW={0}>
+                    <Box
+                      w="10px"
+                      h="10px"
+                      bg={purpleColors[i]}
+                      borderRadius="4px"
+                      flexShrink={0}
+                    />
+                    <VStack spacing={0} align="flex-start" flex="1" minW={0}>
+                      <Text fontSize="13px" color="#1e1b3a" noOfLines={1} fontWeight="500">
+                        {item.name}
                       </Text>
-                    )}
+                      {activeView === 'products' && (
+                        <Text fontSize="11px" color="#6b6890" noOfLines={1}>
+                          {item.category}
+                        </Text>
+                      )}
+                    </VStack>
+                  </HStack>
+                  <VStack spacing={0} align="flex-end" flexShrink={0}>
+                    <Text fontSize="13px" fontWeight="600" color="#1e1b3a">
+                      ₹{item.value.toLocaleString()}
+                    </Text>
+                    <Text fontSize="11px" color="#6b6890">
+                      {item.count} items
+                    </Text>
                   </VStack>
                 </HStack>
-                <VStack spacing={0} align="flex-end" flexShrink={0}>
-                  <Text fontSize="xs" fontWeight="medium" color="gray.800">
-                    ₹{item.value.toLocaleString()}
-                  </Text>
-                  <Text fontSize="xs" color="gray.500">
-                    {item.count} items
-                  </Text>
-                </VStack>
-              </HStack>
-            ))}
+              ))}
+            </VStack>
           </VStack>
-        </VStack>
-      </Flex>
+        </Flex>
+      )}
     </Flex>
   );
 };
 
 // Product Details Component
 const ProductDetailsChart = ({ productStats, loading }) => {
-  const accent = '#7b2cbf';
-  const isMobile = useBreakpointValue({ base: true, md: false });
+  const accent = '#7c3aed';
 
   if (loading) {
     return (
-      <Flex justify="center" align="center" height="200px">
+      <Flex justify="center" align="center" minH="240px">
         <Spinner size="lg" color={accent} />
       </Flex>
     );
@@ -857,81 +916,86 @@ const ProductDetailsChart = ({ productStats, loading }) => {
 
   if (productStats.details.length === 0) {
     return (
-      <Flex justify="center" align="center" height="200px" direction="column">
-        <Text color="gray.500" mb={2}>No product data available</Text>
-        <Text fontSize="sm" color="gray.400">Products will appear here once orders are processed</Text>
+      <Flex justify="center" align="center" minH="240px" direction="column" textAlign="center" color="#6b6890">
+        <Text fontSize="sm" fontWeight="500">No data yet</Text>
       </Flex>
     );
   }
 
   return (
-    <Flex direction="column" height="200px">
-      <Heading size="sm" mb={4} color="gray.700">Top Products Performance</Heading>
-
-      <Box flex="1" overflowY="auto">
-        <VStack spacing={3} align="stretch">
-          {productStats.details.map((product, index) => (
-            <Box
-              key={product.name}
-              p={3}
-              borderRadius="md"
-              bg="white"
-              border="1px solid"
-              borderColor="gray.100"
-              _hover={{ bg: 'gray.50' }}
-            >
-              <Flex justify="space-between" align="start" mb={2}>
-                <VStack align="start" spacing={1} flex="1">
-                  <Text fontSize="sm" fontWeight="bold" color="gray.800" noOfLines={1}>
-                    {product.name}
-                  </Text>
-                  <Badge colorScheme="purple" fontSize="xs">
-                    {product.category}
-                  </Badge>
-                </VStack>
-                <Text fontSize="sm" fontWeight="bold" color={accent} flexShrink={0} ml={2}>
-                  ₹{product.value.toLocaleString()}
+    <Box maxH="280px" overflowY="auto">
+      <VStack spacing={3} align="stretch">
+        {productStats.details.map((product, index) => (
+          <Box
+            key={product.name}
+            p={3}
+            borderRadius="14px"
+            bg="rgba(255, 255, 255, 0.72)"
+            border="1px solid rgba(124, 58, 237, 0.12)"
+            _hover={{ bg: 'rgba(245, 240, 255, 0.65)' }}
+            transition="background 0.2s ease"
+          >
+            <Flex justify="space-between" align="start" mb={2} gap={2}>
+              <VStack align="start" spacing={1} flex="1" minW={0}>
+                <Text fontSize="sm" fontWeight="700" color="#1e1b3a" noOfLines={1}>
+                  {product.name}
                 </Text>
-              </Flex>
+                <Badge bg="#f5f0ff" color="#5b21b6" fontSize="xs">
+                  {product.category}
+                </Badge>
+              </VStack>
+              <Text fontSize="sm" fontWeight="700" color={accent} flexShrink={0}>
+                ₹{product.value.toLocaleString()}
+              </Text>
+            </Flex>
 
-              <Flex justify="space-between" align="center">
-                <Text fontSize="xs" color="gray.600">
-                  {product.count} items sold
-                </Text>
-                <Box
-                  w="6px"
-                  h="6px"
-                  bg={productStats.colors[index]}
-                  borderRadius="full"
-                  flexShrink={0}
-                />
-              </Flex>
-            </Box>
-          ))}
-        </VStack>
-      </Box>
-    </Flex>
+            <Flex justify="space-between" align="center">
+              <Text fontSize="xs" color="#6b6890">
+                {product.count} items sold
+              </Text>
+              <Box
+                w="8px"
+                h="8px"
+                bg={PURPLE_CHART_PALETTE[index % PURPLE_CHART_PALETTE.length]}
+                borderRadius="full"
+                flexShrink={0}
+              />
+            </Flex>
+          </Box>
+        ))}
+      </VStack>
+    </Box>
   );
 };
 
-// Line chart configuration - Updated to use dynamic data
+// Area chart configuration - Purple shades & gradient fill
 const getLineChartOptions = (categories) => ({
   chart: {
-    height: 350,
-    type: 'line',
+    height: 260,
+    type: 'area',
     zoom: { enabled: false },
-    toolbar: { show: true }
+    toolbar: { show: false }
   },
-  colors: ['#5a189a', '#5a189a', '#5a189a', '#5a189a', '#5a189a'],
+  colors: PURPLE_CHART_PALETTE,
   stroke: { width: 3, curve: 'smooth' },
-  markers: { size: 4 },
+  fill: {
+    type: 'gradient',
+    gradient: {
+      shadeIntensity: 1,
+      opacityFrom: 0.45,
+      opacityTo: 0.05,
+      stops: [0, 95, 100],
+    },
+  },
+  dataLabels: { enabled: false },
+  markers: { size: 3 },
   xaxis: {
     categories: categories,
     axisBorder: { show: false },
     axisTicks: { show: false },
     labels: {
       style: {
-        colors: '#6B7280',
+        colors: '#8a86ad',
         fontSize: '12px'
       }
     }
@@ -941,13 +1005,13 @@ const getLineChartOptions = (categories) => ({
     labels: {
       formatter: (val) => '₹' + val.toLocaleString(),
       style: {
-        colors: '#6B7280',
+        colors: '#8a86ad',
         fontSize: '12px'
       }
     }
   },
   grid: {
-    borderColor: '#f1f1f1',
+    borderColor: 'rgba(124, 58, 237, 0.10)',
     strokeDashArray: 4
   },
   legend: {
@@ -955,7 +1019,7 @@ const getLineChartOptions = (categories) => ({
     horizontalAlign: 'center',
     fontSize: '12px',
     labels: {
-      colors: '#374151'
+      colors: '#6b6890'
     }
   },
   tooltip: {
@@ -967,11 +1031,18 @@ const getLineChartOptions = (categories) => ({
   }
 });
 
+let aggregationEndpointUnsupported = false;
+
 export default function EcommerceDashboard() {
-  const bg = useColorModeValue('linear-gradient(180deg,#fafafa 0%,#f5f5f5 100%)', 'gray.800');
-  const cardBg = useColorModeValue('white', 'gray.700');
-  const accent = '#7b2cbf';
-  const isMobile = useBreakpointValue({ base: true, md: false });
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const accent = '#7c3aed';
 
   const [hoveredDistrict, setHoveredDistrict] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -1025,7 +1096,7 @@ export default function EcommerceDashboard() {
       }
 
       console.log("Categories data:", categoriesData);
-      setCategories(categoriesData);
+      if (isMountedRef.current) setCategories(categoriesData);
       return categoriesData;
     } catch (err) {
       console.error("Error fetching categories:", err);
@@ -1035,42 +1106,131 @@ export default function EcommerceDashboard() {
 
   const fetchOrdersData = async () => {
     try {
-      setLoading(true);
-      console.log("Fetching orders data...");
-
-      // Fetch categories first
+      if (isMountedRef.current) setLoading(true);
       const categoriesData = await fetchCategoriesData();
 
-      // Then fetch orders
-      const response = await getAllOrders();
+      let usedLegacyFallback = false;
+      try {
+        const enableServerAggregation =
+          process.env.REACT_APP_ENABLE_DASHBOARD_AGGREGATION === "true";
 
-      // Extract orders array from response
-      let orders = [];
-      if (Array.isArray(response)) {
-        orders = response;
-      } else if (response && Array.isArray(response.orders)) {
-        orders = response.orders;
-      } else if (response && Array.isArray(response.data)) {
-        orders = response.data;
-      } else {
-        // Try to find array in response object
-        const maybeArray = Object.values(response || {}).find((v) => Array.isArray(v));
-        if (Array.isArray(maybeArray)) {
-          orders = maybeArray;
+        if (!enableServerAggregation || aggregationEndpointUnsupported) {
+          const notSupportedErr = new Error("Aggregation endpoint disabled or unsupported");
+          notSupportedErr.response = { status: 404 };
+          throw notSupportedErr;
+        }
+
+        // Probe summary first so pre-deploy servers don't emit 3 parallel 404s
+        const summaryRes = await getDashboardSummary();
+        const [productsRes, categoriesRes] = await Promise.all([
+          getDashboardProducts({ limit: 10 }),
+          getDashboardCategories(),
+        ]);
+
+        if (!isMountedRef.current) return;
+
+        const s = summaryRes?.summary || {};
+        const prodRows = productsRes?.products || [];
+        const catRows = categoriesRes?.categories || [];
+
+        const chartPalette = [
+          '#DC2626', '#EA580C', '#D97706', '#CA8A04', '#65A30D',
+          '#059669', '#0891B2', '#7C3AED', '#DB2777', '#475569',
+        ];
+
+        const catDetails = catRows.map((c, idx) => ({
+          name: c.category || 'Uncategorized',
+          value: Number((c.amount || 0).toFixed(2)),
+          count: c.count || 0,
+          color: chartPalette[idx % chartPalette.length],
+        }));
+
+        const categoryStats = {
+          labels: catDetails.map((c) => c.name),
+          series: catDetails.map((c) => c.value),
+          totalAmount: catDetails.reduce((sum, c) => sum + c.value, 0),
+          colors: catDetails.map((c) => c.color),
+          details: catDetails,
+        };
+
+        const prodDetails = prodRows.map((p, idx) => ({
+          name: p.name || 'Unknown Product',
+          category: p.sku || 'Product',
+          value: Number((p.amount || 0).toFixed(2)),
+          count: p.count || 0,
+          color: chartPalette[idx % chartPalette.length],
+        }));
+
+        const productStats = {
+          labels: prodDetails.map((p) => p.name),
+          series: prodDetails.map((p) => p.value),
+          totalAmount: prodDetails.reduce((sum, p) => sum + p.value, 0),
+          colors: prodDetails.map((p) => p.color),
+          details: prodDetails,
+        };
+
+        const districts = (s.districts || []).map((d) => ({
+          name: d.district || 'Other Districts',
+          orders: d.count || 0,
+          amount: d.amount || 0,
+        }));
+
+        const categoriesMapObj = {};
+        catRows.forEach((c) => {
+          categoriesMapObj[c.category || 'Uncategorized'] = {
+            count: c.count || 0,
+            amount: c.amount || 0,
+          };
+        });
+
+        const monthlyRevenue = Array.isArray(s.monthlyRevenue) && s.monthlyRevenue.length === 12
+          ? s.monthlyRevenue
+          : Array(12).fill(0);
+
+        setOrderData({
+          totalOrders: s.totalOrders || 0,
+          totalRevenue: s.totalRevenue || 0,
+          districts,
+          topDistricts: districts.slice(0, 5),
+          recentOrders: (s.recentOrders || []).slice(0, 5),
+          categories: categoriesMapObj,
+          categoryStats,
+          productStats,
+          lineChartData: {
+            series: [{ name: 'Monthly Revenue', data: monthlyRevenue }],
+            categories: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+          },
+        });
+      } catch (aggErr) {
+        // Fallback when deployed backend does not yet expose /api/admin/dashboard/* (404)
+        if (aggErr?.response?.status === 404 || aggErr?.response?.status === 501) {
+          aggregationEndpointUnsupported = true;
+          usedLegacyFallback = true;
+          const response = await getAllOrders({ limit: 500 });
+          if (!isMountedRef.current) return;
+
+          let orders = [];
+          if (Array.isArray(response)) orders = response;
+          else if (response && Array.isArray(response.orders)) orders = response.orders;
+          else if (response && Array.isArray(response.data)) orders = response.data;
+          else {
+            const maybeArray = Object.values(response || {}).find((v) => Array.isArray(v));
+            if (Array.isArray(maybeArray)) orders = maybeArray;
+          }
+
+          const processedData = processOrdersData(orders, categoriesData);
+          if (isMountedRef.current) setOrderData(processedData);
+        } else {
+          throw aggErr;
         }
       }
 
-      console.log("Raw orders data structure:", orders);
-      console.log("First order sample:", orders[0]);
-
-      // Process orders with categories data
-      const processedData = processOrdersData(orders, categoriesData);
-      console.log("Processed category data:", processedData.categoryStats);
-      console.log("Processed product data:", processedData.productStats);
-      console.log("Processed line chart data:", processedData.lineChartData);
-      setOrderData(processedData);
+      if (usedLegacyFallback) {
+        return;
+      }
     } catch (err) {
-      console.error("Error fetching orders:", err);
+      if (!isMountedRef.current) return;
+      console.error("Error fetching dashboard metrics:", err);
       setOrderData({
         totalOrders: 0,
         totalRevenue: 0,
@@ -1098,7 +1258,7 @@ export default function EcommerceDashboard() {
         }
       });
     } finally {
-      setLoading(false);
+      if (isMountedRef.current) setLoading(false);
     }
   };
 
@@ -1121,200 +1281,316 @@ export default function EcommerceDashboard() {
   const lineChartOptions = getLineChartOptions(orderData.lineChartData.categories);
 
   return (
-    <Box
-      minH="100vh"
-      mt={{ base: 4, md: 6 }}
-      p={{ base: 3, md: 4 }}
-    >
-      {/* Stats Cards Row */}
-      <SimpleGrid columns={{ base: 1, md: 3 }} spacing={{ base: 3, md: 6 }} mb={6}>
-        <Card bg={cardBg} boxShadow="lg" borderRadius="xl">
-          <CardBody>
-            <HStack justify="space-between">
-              <Box>
-                <Stat>
-                  <StatLabel color="gray.600" fontSize="sm" fontWeight="medium">Active Orders</StatLabel>
-                  <StatNumber fontSize={{ base: "xl", md: "2xl" }} color="gray.800">
-                    {loading ? <Spinner size="sm" /> : orderData.totalOrders}
-                  </StatNumber>
-                  <Text fontSize="sm" color="gray.500">
-                    {loading ? 'Loading...' : `${orderData.districts.length} districts`}
-                  </Text>
-                </Stat>
-              </Box>
-              <Box>
-                <Flex align="center" justify="center" w={12} h={12} borderRadius="xl" bg="purple.50">
-                  <FiShoppingCart size={20} color={accent} />
-                </Flex>
-              </Box>
-            </HStack>
+    <Box minW={0}>
+      {/* Hero Banner */}
+      <Flex
+        justify="space-between"
+        align={{ base: "flex-start", md: "center" }}
+        direction={{ base: "column", md: "row" }}
+        gap="20px"
+        p={{ base: "22px", md: "28px" }}
+        borderRadius="24px"
+        color="#ffffff"
+        mb="20px"
+        position="relative"
+        overflow="hidden"
+        bg="linear-gradient(120deg, #6d28d9, #8b5cf6 55%, #c084fc)"
+        boxShadow="0 20px 50px rgba(124, 58, 237, 0.35)"
+        _before={{
+          content: '""',
+          position: "absolute",
+          width: "220px",
+          height: "220px",
+          borderRadius: "full",
+          bg: "rgba(255, 255, 255, 0.14)",
+          right: "-50px",
+          top: "-90px",
+        }}
+        _after={{
+          content: '""',
+          position: "absolute",
+          width: "140px",
+          height: "140px",
+          borderRadius: "full",
+          bg: "rgba(255, 255, 255, 0.14)",
+          right: "120px",
+          bottom: "-80px",
+        }}
+      >
+        <Box position="relative" zIndex={1}>
+          <Heading
+            as="h2"
+            fontSize={{ base: "20px", md: "24px" }}
+            fontWeight="700"
+            letterSpacing="-0.02em"
+            mb="6px"
+          >
+            Welcome back 👋
+          </Heading>
+          <Text fontSize="14px" opacity={0.88} maxW="460px">
+            Your live summary appears here once data loads.
+          </Text>
+        </Box>
+        <Button
+          position="relative"
+          zIndex={1}
+          leftIcon={<FiRefreshCw />}
+          onClick={handleRefreshData}
+          isLoading={loading}
+          border="1px solid rgba(255, 255, 255, 0.5)"
+          bg="rgba(255, 255, 255, 0.2)"
+          backdropFilter="blur(8px)"
+          color="#ffffff"
+          borderRadius="12px"
+          h="40px"
+          px="18px"
+          fontWeight="600"
+          whiteSpace="nowrap"
+          _hover={{ bg: "rgba(255, 255, 255, 0.3)" }}
+          _active={{ bg: "rgba(255, 255, 255, 0.25)" }}
+        >
+          Refresh
+        </Button>
+      </Flex>
+
+      {/* 4 Stat Cards Row (1 col mobile, 2 col <1440px, 4 col >=1440px) */}
+      <SimpleGrid columns={{ base: 1, md: 2, xl: 4 }} spacing="20px" mb="20px">
+        <Card>
+          <CardBody p={0}>
+            <Flex justify="space-between" align="flex-start" gap="12px">
+              <Stat minW={0}>
+                <StatLabel color="#6b6890" fontSize="13px" fontWeight="500">
+                  Active Orders
+                </StatLabel>
+                <StatNumber fontSize="26px" fontWeight="700" letterSpacing="-0.02em" color="#1e1b3a" my="4px">
+                  {loading ? <Spinner size="sm" color={accent} /> : orderData.totalOrders}
+                </StatNumber>
+                <Text fontSize="12px" color="#6b6890">
+                  {loading ? 'Loading...' : `${orderData.districts.length} districts`}
+                </Text>
+                {orderData.ordersGrowth !== undefined && (
+                  <Badge mt={1} bg="#dcfce7" color="#15803d" fontSize="12px">
+                    {orderData.ordersGrowth}
+                  </Badge>
+                )}
+              </Stat>
+              <Flex
+                align="center"
+                justify="center"
+                w="46px"
+                h="46px"
+                borderRadius="14px"
+                flexShrink={0}
+                color="#ffffff"
+                bg="linear-gradient(135deg, #7c3aed, #a855f7)"
+                boxShadow="0 8px 18px rgba(124, 58, 237, 0.35)"
+              >
+                <FiShoppingCart size={20} />
+              </Flex>
+            </Flex>
           </CardBody>
         </Card>
 
-        <Card bg={cardBg} boxShadow="lg" borderRadius="xl">
-          <CardBody>
-            <HStack justify="space-between">
-              <Box>
-                <Stat>
-                  <StatLabel color="gray.600" fontSize="sm" fontWeight="medium">Total Revenue</StatLabel>
-                  <StatNumber fontSize={{ base: "xl", md: "2xl" }} color="gray.800">
-                    {loading ? <Spinner size="sm" /> : `₹${orderData.totalRevenue.toLocaleString()}`}
-                  </StatNumber>
-                  <Text fontSize="sm" color="gray.500">
-                    From all orders
-                  </Text>
-                </Stat>
-              </Box>
-              <Box>
-                <Flex align="center" justify="center" w={12} h={12} borderRadius="xl" bg="#FEF3C7">
-                  <FiDollarSign size={20} color="#D97706" />
-                </Flex>
-              </Box>
-            </HStack>
+        <Card>
+          <CardBody p={0}>
+            <Flex justify="space-between" align="flex-start" gap="12px">
+              <Stat minW={0}>
+                <StatLabel color="#6b6890" fontSize="13px" fontWeight="500">
+                  Total Revenue
+                </StatLabel>
+                <StatNumber fontSize="26px" fontWeight="700" letterSpacing="-0.02em" color="#1e1b3a" my="4px">
+                  {loading ? <Spinner size="sm" color={accent} /> : `₹${orderData.totalRevenue.toLocaleString()}`}
+                </StatNumber>
+                <Text fontSize="12px" color="#6b6890">
+                  From all orders
+                </Text>
+                {orderData.revenueGrowth !== undefined && (
+                  <Badge mt={1} bg="#dcfce7" color="#15803d" fontSize="12px">
+                    {orderData.revenueGrowth}
+                  </Badge>
+                )}
+              </Stat>
+              <Flex
+                align="center"
+                justify="center"
+                w="46px"
+                h="46px"
+                borderRadius="14px"
+                flexShrink={0}
+                color="#ffffff"
+                bg="linear-gradient(135deg, #8b5cf6, #c084fc)"
+                boxShadow="0 8px 18px rgba(124, 58, 237, 0.35)"
+              >
+                <FiDollarSign size={20} />
+              </Flex>
+            </Flex>
           </CardBody>
         </Card>
 
-        <Card bg={cardBg} boxShadow="lg" borderRadius="xl">
-          <CardBody>
-            <HStack justify="space-between">
-              <Box>
-                <Stat>
-                  <StatLabel color="gray.600" fontSize="sm" fontWeight="medium">
-                    {activeChartView === 'categories' ? 'Categories' : 'Top Products'}
-                  </StatLabel>
-                  <StatNumber fontSize={{ base: "xl", md: "2xl" }} color="gray.800">
-                    {loading ? <Spinner size="sm" /> :
-                      activeChartView === 'categories'
-                        ? orderData.categoryStats.details.length
-                        : orderData.productStats.details.length
-                    }
-                  </StatNumber>
-                  <Text fontSize="sm" color="gray.500">
-                    {activeChartView === 'categories' ? 'Product categories' : 'Best selling products'}
-                  </Text>
-                </Stat>
-              </Box>
-              <Box>
-                <Flex align="center" justify="center" w={12} h={12} borderRadius="xl" bg="#DCFCE7">
-                  <FiPackage size={20} color="#16A34A" />
-                </Flex>
-              </Box>
-            </HStack>
+        <Card>
+          <CardBody p={0}>
+            <Flex justify="space-between" align="flex-start" gap="12px">
+              <Stat minW={0}>
+                <StatLabel color="#6b6890" fontSize="13px" fontWeight="500">
+                  Categories
+                </StatLabel>
+                <StatNumber fontSize="26px" fontWeight="700" letterSpacing="-0.02em" color="#1e1b3a" my="4px">
+                  {loading ? <Spinner size="sm" color={accent} /> : orderData.categoryStats.details.length}
+                </StatNumber>
+                <Text fontSize="12px" color="#6b6890">
+                  Product categories
+                </Text>
+              </Stat>
+              <Flex
+                align="center"
+                justify="center"
+                w="46px"
+                h="46px"
+                borderRadius="14px"
+                flexShrink={0}
+                color="#ffffff"
+                bg="linear-gradient(135deg, #6d28d9, #a855f7)"
+                boxShadow="0 8px 18px rgba(124, 58, 237, 0.35)"
+              >
+                <FiMapPin size={20} />
+              </Flex>
+            </Flex>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardBody p={0}>
+            <Flex justify="space-between" align="flex-start" gap="12px">
+              <Stat minW={0}>
+                <StatLabel color="#6b6890" fontSize="13px" fontWeight="500">
+                  Top Products
+                </StatLabel>
+                <StatNumber fontSize="26px" fontWeight="700" letterSpacing="-0.02em" color="#1e1b3a" my="4px">
+                  {loading ? <Spinner size="sm" color={accent} /> : orderData.productStats.details.length}
+                </StatNumber>
+                <Text fontSize="12px" color="#6b6890">
+                  Best selling products
+                </Text>
+              </Stat>
+              <Flex
+                align="center"
+                justify="center"
+                w="46px"
+                h="46px"
+                borderRadius="14px"
+                flexShrink={0}
+                color="#ffffff"
+                bg="linear-gradient(135deg, #a855f7, #d8b4fe)"
+                boxShadow="0 8px 18px rgba(124, 58, 237, 0.35)"
+              >
+                <FiPackage size={20} />
+              </Flex>
+            </Flex>
           </CardBody>
         </Card>
       </SimpleGrid>
 
-      {/* Main Content Grid */}
-      <Box mt={2}>
-        <SimpleGrid columns={{ base: 1, md: 3 }} spacing={{ base: 4, md: 6 }} minH="600px">
-          {/* Left: Enhanced Donut Chart with Product Details */}
-          <Card bg={cardBg} boxShadow="lg" borderRadius="xl" gridColumn={{ md: 'span 1' }}>
-            <CardBody>
-              <CategoryDonutChart
-                categoryStats={orderData.categoryStats}
-                productStats={orderData.productStats}
-                loading={loading}
-                activeView={activeChartView}
-                onViewChange={toggleChartView}
-              />
-            </CardBody>
-          </Card>
-
-          {/* Center: Modern 3D City Map */}
-          <Card bg={cardBg} boxShadow="lg" borderRadius="xl" gridColumn={{ md: 'span 2' }}>
-            <CardBody>
-              <Flex justify="space-between" align="center" mb={4}>
-                <Heading size="sm" color="gray.700">Order Distribution Map</Heading>
-                <Badge colorScheme="purple" fontSize="sm">
-                  Total Orders: {loading ? '...' : orderData.totalOrders}
-                </Badge>
-              </Flex>
-
-              <Box
-                h="300px"
-                borderRadius="lg"
-                bg="white"
-                border="1px solid"
-                borderColor="gray.200"
-                overflow="hidden"
-                position="relative"
-              >
-                <ModernCityMap
-                  districts={orderData.districts}
-                  onDistrictHover={handleDistrictHover}
-                  hoveredDistrict={hoveredDistrict}
-                  loading={loading}
+      {/* Chart Row (2fr / 1fr on >=1440px, stacked below) */}
+      <Grid templateColumns={{ base: "1fr", xl: "2fr 1fr" }} gap="20px" mb="20px">
+        {/* Sales Trend Area Chart */}
+        <Card>
+          <CardBody p={0}>
+            <Flex justify="space-between" align="center" gap="8px" mb="14px" flexWrap="wrap">
+              <Heading as="h3" fontSize="15px" fontWeight="700" color="#1e1b3a">
+                Sales trend
+              </Heading>
+              <Badge bg="#f5f0ff" color="#5b21b6" fontSize="12px">
+                Monthly Revenue
+              </Badge>
+            </Flex>
+            <Box minH="240px" h="260px">
+              {loading ? (
+                <Flex justify="center" align="center" height="100%">
+                  <Spinner size="lg" color={accent} />
+                </Flex>
+              ) : orderData.lineChartData.series.length > 0 ? (
+                <ReactApexChart
+                  options={lineChartOptions}
+                  series={orderData.lineChartData.series}
+                  type="area"
+                  height="100%"
                 />
-              </Box>
-            </CardBody>
-          </Card>
+              ) : (
+                <Flex justify="center" align="center" height="100%" direction="column" textAlign="center" color="#6b6890">
+                  <Text fontSize="sm" fontWeight="500">No data yet</Text>
+                  <Text fontSize="xs" color="#a29fc4" mt={1}>Charts appear when data loads</Text>
+                </Flex>
+              )}
+            </Box>
+          </CardBody>
+        </Card>
 
-          {/* Sales Trend Line Chart */}
-          <Card bg={cardBg} boxShadow="lg" borderRadius="xl" gridColumn={{ md: 'span 2' }}>
-            <CardBody>
-              <Flex justify="space-between" align="center" mb={4}>
-                <Heading size="sm" color="gray.700">Sales Trend</Heading>
-                <Badge colorScheme="green" fontSize="sm">
-                  Monthly Revenue
-                </Badge>
-              </Flex>
-              <Box height="240px">
-                {loading ? (
-                  <Flex justify="center" align="center" height="100%">
-                    <Spinner size="lg" color="#5a189a" />
-                  </Flex>
-                ) : orderData.lineChartData.series.length > 0 ? (
-                  <ReactApexChart
-                    options={lineChartOptions}
-                    series={orderData.lineChartData.series}
-                    type="line"
-                    height="100%"
-                  />
-                ) : (
-                  <Flex justify="center" align="center" height="100%" direction="column">
-                    <Text color="gray.500" mb={2}>No sales data available</Text>
-                    <Text fontSize="sm" color="gray.400">Sales trends will appear here once orders are processed</Text>
-                  </Flex>
-                )}
-              </Box>
-            </CardBody>
-          </Card>
+        {/* Sales by Category / Top Products Donut Chart */}
+        <Card>
+          <CardBody p={0}>
+            <CategoryDonutChart
+              categoryStats={orderData.categoryStats}
+              productStats={orderData.productStats}
+              loading={loading}
+              activeView={activeChartView}
+              onViewChange={toggleChartView}
+            />
+          </CardBody>
+        </Card>
+      </Grid>
 
-          {/* Bottom Left: Recent Orders */}
-          <Card bg={cardBg} boxShadow="lg" borderRadius="xl" gridColumn={{ md: 'span 1' }}>
-            <CardBody>
-              <Flex align="center" mb={4}>
-                <FiPackage color={accent} style={{ marginRight: '8px' }} />
-                <Heading size="sm" color="gray.700">Recent Orders</Heading>
-              </Flex>
-              <RecentOrders orders={orderData.recentOrders} loading={loading} />
-            </CardBody>
-          </Card>
+      {/* Recent Orders Table */}
+      <Card mb="20px">
+        <CardBody p={0}>
+          <Flex justify="space-between" align="center" gap="8px" mb="14px">
+            <Heading as="h3" fontSize="15px" fontWeight="700" color="#1e1b3a">
+              Recent orders
+            </Heading>
+            <Badge bg="#f5f0ff" color="#5b21b6" fontSize="12px">
+              {orderData.recentOrders.length} recent
+            </Badge>
+          </Flex>
+          <RecentOrders orders={orderData.recentOrders} loading={loading} />
+        </CardBody>
+      </Card>
 
-          {/* Bottom Right: Product Details */}
-          <Card bg={cardBg} boxShadow="lg" borderRadius="xl" gridColumn={{ md: 'span 2' }}>
-            <CardBody>
-              <Heading size="sm" mb={4} color="gray.700">Top Products Performance</Heading>
-              <ProductDetailsChart productStats={orderData.productStats} loading={loading} />
-            </CardBody>
-          </Card>
-        </SimpleGrid>
-      </Box>
+      {/* District Map & Top Products Performance */}
+      <Grid templateColumns={{ base: "1fr", xl: "1fr 1fr" }} gap="20px">
+        <Card>
+          <CardBody p={0}>
+            <Flex justify="space-between" align="center" mb="14px">
+              <Heading as="h3" fontSize="15px" fontWeight="700" color="#1e1b3a">
+                Order Distribution Map
+              </Heading>
+              <Badge bg="#f5f0ff" color="#5b21b6" fontSize="12px">
+                Total Orders: {loading ? '...' : orderData.totalOrders}
+              </Badge>
+            </Flex>
+            <Box borderRadius="16px" border="1px solid rgba(124, 58, 237, 0.12)" overflow="hidden">
+              <ModernCityMap
+                districts={orderData.districts}
+                onDistrictHover={handleDistrictHover}
+                hoveredDistrict={hoveredDistrict}
+                loading={loading}
+              />
+            </Box>
+          </CardBody>
+        </Card>
 
-      {/* Refresh Button */}
-      <Flex justify="center" mt={6} mb={4}>
-        <Button
-          leftIcon={<FiRefreshCw />}
-          bg="#7b2cbf"
-          color="white"
-          _hover={{ bg: "#5a189a" }}
-          _active={{ bg: "#4a1282" }}
-          onClick={handleRefreshData}
-          isLoading={loading}
-        >
-          Refresh Data
-        </Button>
-      </Flex>
+        <Card>
+          <CardBody p={0}>
+            <Flex justify="space-between" align="center" mb="14px">
+              <Heading as="h3" fontSize="15px" fontWeight="700" color="#1e1b3a">
+                Top Products Performance
+              </Heading>
+              <Badge bg="#f5f0ff" color="#5b21b6" fontSize="12px">
+                {orderData.productStats.details.length} items
+              </Badge>
+            </Flex>
+            <ProductDetailsChart productStats={orderData.productStats} loading={loading} />
+          </CardBody>
+        </Card>
+      </Grid>
     </Box>
   );
 }

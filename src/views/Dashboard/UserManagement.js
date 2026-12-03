@@ -22,7 +22,6 @@ import {
   Thead,
   Tr,
   useColorModeValue,
-  useToast,
   Heading,
   Badge,
   Text,
@@ -39,6 +38,7 @@ import {
 import Card from "components/Card/Card.js";
 import CardBody from "components/Card/CardBody.js";
 import CardHeader from "components/Card/CardHeader.js";
+import useAppToast from "components/Toast/AppToast";
 import React, { useState, useEffect, useRef } from "react";
 import {
   FaUsers,
@@ -57,26 +57,26 @@ import { IoCheckmarkDoneCircleSharp } from "react-icons/io5";
 import { ViewIcon, ViewOffIcon } from "@chakra-ui/icons";
 import {
   getAllUsers,
+  getAllOrders,
   updateUser,
   createUser,
   deleteUser,
-  getAllOrders,
 } from "views/utils/axiosInstance";
 
 // Main User Management Component
 function UserManagement() {
   // Chakra color mode
-  const textColor = useColorModeValue("gray.700", "white");
-  const iconTeal = useColorModeValue("teal.300", "teal.300");
-  const iconBoxInside = useColorModeValue("white", "white");
-  const bgButton = useColorModeValue("gray.100", "gray.100");
-  const tableHeaderBg = useColorModeValue("gray.100", "gray.700");
+  const textColor = "#1e1b3a";
+  const iconTeal = "#7c3aed";
+  const iconBoxInside = "white";
+  const bgButton = "#f5f0ff";
+  const tableHeaderBg = "#f8f5ff";
 
   // Custom color theme
-  const customColor = " #0EA5E9";
-  const customHoverColor = "#5a189a";
+  const customColor = "#7c3aed";
+  const customHoverColor = "#5b21b6";
 
-  const toast = useToast();
+  const toast = useAppToast();
 
   const [userData, setUserData] = useState([]);
   const [filteredData, setFilteredData] = useState([]);
@@ -178,21 +178,21 @@ function UserManagement() {
       setTableLoading(true);
       setDataLoaded(false);
       try {
-        const [usersResponse, ordersResponse] = await Promise.all([
-          getAllUsers(),
-          getAllOrders()
-        ]);
+        const usersResponse = await getAllUsers({ includeStats: true, limit: 200 });
 
         // Handle different response formats
-        const users = usersResponse.data?.users || usersResponse.data || usersResponse?.users || usersResponse || [];
-        const allOrders = ordersResponse.data?.orders || ordersResponse.data || ordersResponse?.orders || ordersResponse || [];
+        const users =
+          usersResponse.data?.users ||
+          usersResponse.data ||
+          usersResponse?.users ||
+          usersResponse ||
+          [];
 
         // Sort users in alphabetical order by first name, then last name
-        const sortedUsers = users.sort((a, b) => {
+        const sortedUsers = [...users].sort((a, b) => {
           const nameA = `${a.firstName || ''} ${a.lastName || ''}`.toLowerCase().trim();
           const nameB = `${b.firstName || ''} ${b.lastName || ''}`.toLowerCase().trim();
 
-          // If names are the same, sort by email as fallback
           if (nameA === nameB) {
             return (a.email || '').toLowerCase().localeCompare((b.email || '').toLowerCase());
           }
@@ -200,26 +200,52 @@ function UserManagement() {
           return nameA.localeCompare(nameB);
         });
 
-        // Enrich users with order data
-        const usersWithOrders = sortedUsers.map(user => {
-          const userOrders = allOrders.filter(order =>
-            (order.user && (order.user._id === user._id || order.user.email === user.email))
-          );
+        // Map backend-aggregated order statistics (with fallback if older backend lacks includeStats)
+        let usersWithOrders;
+        if (sortedUsers.length > 0 && sortedUsers[0].totalOrders === undefined) {
+          const ordersResponse = await getAllOrders({ limit: 500 });
+          const allOrders =
+            ordersResponse.data?.orders ||
+            ordersResponse.data ||
+            ordersResponse?.orders ||
+            ordersResponse ||
+            [];
 
-          const successfulOrders = userOrders.filter(order => {
-            const payment = order.payment || order.payment_response || order.paymentResponse;
-            return payment?.status === 'success' || order.status === 'delivered';
+          usersWithOrders = sortedUsers.map((user) => {
+            const userOrders = allOrders.filter(
+              (order) =>
+                order.user &&
+                (order.user._id === user._id || order.user.email === user.email)
+            );
+            const successfulOrders = userOrders.filter((order) => {
+              const payment =
+                order.payment || order.payment_response || order.paymentResponse;
+              return (
+                payment?.status === "paid" ||
+                payment?.status === "success" ||
+                order.status === "confirmed" ||
+                order.status === "delivered"
+              );
+            });
+            const totalPaid = successfulOrders.reduce(
+              (sum, order) => sum + (order.total_amount || 0),
+              0
+            );
+            return {
+              ...user,
+              orderCount: userOrders.length,
+              successOrderCount: successfulOrders.length,
+              totalPaid,
+            };
           });
-
-          const totalPaid = successfulOrders.reduce((sum, order) => sum + (order.total_amount || 0), 0);
-
-          return {
+        } else {
+          usersWithOrders = sortedUsers.map((user) => ({
             ...user,
-            orderCount: userOrders.length,
-            successOrderCount: successfulOrders.length,
-            totalPaid: totalPaid
-          };
-        });
+            orderCount: user.totalOrders ?? user.orderCount ?? 0,
+            successOrderCount: user.totalOrders ?? user.successOrderCount ?? 0,
+            totalPaid: user.totalSpent ?? user.totalPaid ?? 0,
+          }));
+        }
 
         setUserData(usersWithOrders);
         setFilteredData(usersWithOrders);
@@ -400,7 +426,7 @@ function UserManagement() {
 
             const successfulOrders = userOrders.filter(order => {
               const payment = order.payment || order.payment_response || order.paymentResponse;
-              return payment?.status === 'success' || order.status === 'delivered';
+              return payment?.status === 'paid' || payment?.status === 'success' || order.status === 'confirmed' || order.status === 'delivered';
             });
 
             const totalPaid = successfulOrders.reduce((sum, order) => sum + (order.total_amount || 0), 0);
@@ -579,7 +605,7 @@ function UserManagement() {
 
             const successfulOrders = userOrders.filter(order => {
               const payment = order.payment || order.payment_response || order.paymentResponse;
-              return payment?.status === 'success' || order.status === 'delivered';
+              return payment?.status === 'paid' || payment?.status === 'success' || order.status === 'confirmed' || order.status === 'delivered';
             });
 
             const totalPaid = successfulOrders.reduce((sum, order) => sum + (order.total_amount || 0), 0);
@@ -648,13 +674,13 @@ function UserManagement() {
   const getStatusColor = (status) => {
     switch (status?.toLowerCase()) {
       case "active":
-        return { color: "white", bg: "#9d4edd" };
+        return { color: "#166534", bg: "#dcfce7" };
       case "inactive":
-        return { color: "white", bg: "red.500" };
+        return { color: "#991b1b", bg: "#fee2e2" };
       case "pending":
-        return { color: "white", bg: "yellow.500" };
+        return { color: "#92400e", bg: "#fef3c7" };
       default:
-        return { color: "white", bg: "#9d4edd" };
+        return { color: "#5b21b6", bg: "#f5f0ff" };
     }
   };
 
@@ -682,7 +708,7 @@ function UserManagement() {
 
   if (!currentUser) {
     return (
-      <Flex justifyContent="center" alignItems="center" height="100vh">
+      <Flex justifyContent="center" alignItems="center" minH="300px">
         <Spinner size="xl" color={customColor} />
       </Flex>
     );
@@ -691,57 +717,26 @@ function UserManagement() {
   // Render Form View (Add/Edit)
   if (currentView === "add" || currentView === "edit") {
     return (
-      <Flex
-        flexDirection="column"
-        pt={{ base: "120px", md: "75px" }}
-        height="100vh"
-        overflow="auto"
-        css={{
-          '&::-webkit-scrollbar': {
-            width: '8px',
-          },
-          '&::-webkit-scrollbar-track': {
-            background: 'transparent',
-            borderRadius: '24px',
-          },
-          '&::-webkit-scrollbar-thumb': {
-            background: 'transparent',
-            borderRadius: '24px',
-            transition: 'background 0.3s ease',
-          },
-          '&:hover::-webkit-scrollbar-thumb': {
-            background: '#cbd5e1',
-          },
-          '&:hover::-webkit-scrollbar-thumb:hover': {
-            background: '#94a3b8',
-          },
-          // For Firefox
-          scrollbarWidth: 'thin',
-          scrollbarColor: 'transparent transparent',
-          '&:hover': {
-            scrollbarColor: '#cbd5e1 transparent',
-          },
-        }}
-      >
-        <Card bg="white" shadow="xl" height="100%" display="flex" flexDirection="column">
-          <CardHeader bg="white" flexShrink={0}>
-            <Flex align="center" mb={4}>
+      <Flex flexDirection="column" minW={0}>
+        <Card display="flex" flexDirection="column" p={0} overflow="hidden">
+          <CardHeader p={{ base: 4, md: 5 }} borderBottom="1px solid rgba(124, 58, 237, 0.12)">
+            <Flex align="center">
               <Button
                 variant="ghost"
                 leftIcon={<FaArrowLeft />}
                 onClick={handleBackToList}
-                mr={4}
+                mr={3}
                 color={customColor}
-                _hover={{ bg: `${customColor}10` }}
+                _hover={{ bg: "#f5f0ff" }}
               >
-                {/* Removed "Back to List" text, only icon */}
+                Back
               </Button>
-              <Heading size="md" color="gray.700">
+              <Heading size="md" color="#1e1b3a">
                 {currentView === "add" ? "Add New User" : "Edit User"}
               </Heading>
             </Flex>
           </CardHeader>
-          <CardBody bg="white" flex="1" overflow="auto">
+          <CardBody p={{ base: 4, md: 6 }}>
             {/* Success/Error Message Display */}
             {error && (
               <Text
@@ -934,20 +929,15 @@ function UserManagement() {
               )}
             </SimpleGrid>
 
-            <Flex justify="flex-end" mt={6} flexShrink={0}>
+            <Flex justify="flex-end" mt={6} gap={3} flexWrap="wrap">
               <Button
                 variant="outline"
-                mr={3}
                 onClick={handleBackToList}
-                border="1px"
-                borderColor="gray.300"
               >
                 Cancel
               </Button>
               <Button
-                bg={customColor}
-                _hover={{ bg: customHoverColor }}
-                color="white"
+                variant="primary"
                 onClick={handleSubmit}
                 isLoading={loading}
               >
@@ -960,48 +950,15 @@ function UserManagement() {
     );
   }
 
-  // Render List View with Fixed Layout
+  // Render List View
   return (
     <>
-      <Flex
-        flexDirection="column"
-        pt={{ base: "140px", md: "75px" }}
-        height={{ base: "auto", lg: "100vh" }}
-        minHeight="100vh"
-        overflowY="auto"
-        css={{
-          '&::-webkit-scrollbar': {
-            width: '8px',
-          },
-          '&::-webkit-scrollbar-track': {
-            background: 'transparent',
-            borderRadius: '24px',
-          },
-          '&::-webkit-scrollbar-thumb': {
-            background: 'transparent',
-            borderRadius: '24px',
-            transition: 'background 0.3s ease',
-          },
-          '&:hover::-webkit-scrollbar-thumb': {
-            background: '#cbd5e1',
-          },
-          '&:hover::-webkit-scrollbar-thumb:hover': {
-            background: '#94a3b8',
-          },
-          // For Firefox
-          scrollbarWidth: 'thin',
-          scrollbarColor: 'transparent transparent',
-          '&:hover': {
-            scrollbarColor: '#cbd5e1 transparent',
-          },
-        }}
-      >
-        {/* Fixed Statistics Cards */}
-        <Box mb="24px">
-          {/* Horizontal Cards Container */}
+      <Flex flexDirection="column" minW={0} gap="20px">
+        {/* Statistics Cards */}
+        <Box>
           <SimpleGrid
-            columns={{ base: 1, sm: 2, lg: 3 }}
-            spacing={{ base: 3, md: 4 }}
+            columns={{ base: 1, md: 3 }}
+            spacing="20px"
             w="100%"
           >
             {/* Total Users Card */}
@@ -1010,63 +967,36 @@ function UserManagement() {
               cursor="pointer"
               onClick={() => handleCardClick("all")}
               border={activeFilter === "all" ? "2px solid" : "1px solid"}
-              borderColor={activeFilter === "all" ? customColor : `${customColor}30`}
-              transition="all 0.2s ease-in-out"
-              bg="white"
-              position="relative"
-              overflow="hidden"
+              borderColor={activeFilter === "all" ? customColor : "rgba(255, 255, 255, 0.85)"}
               w="100%"
-              _before={{
-                content: '""',
-                position: "absolute",
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                background: `linear-gradient(135deg, ${customColor}15, transparent)`,
-                opacity: 0,
-                transition: "opacity 0.2s ease-in-out",
-              }}
-              _hover={{
-                transform: "translateY(-4px)",
-                shadow: "xl",
-                _before: {
-                  opacity: 1,
-                },
-                borderColor: customColor,
-              }}
             >
-              <CardBody position="relative" zIndex={1} p={{ base: 3, md: 4 }}>
-                <Flex flexDirection="row" align="center" justify="space-between" w="100%">
+              <CardBody p={0}>
+                <Flex flexDirection="row" align="center" justify="space-between" w="100%" gap={3}>
                   <Stat me="2">
                     <StatLabel
-                      fontSize={{ base: "sm", md: "md" }}
-                      color="gray.600"
-                      fontWeight="bold"
-                      pb="0px"
-                      lineHeight="1.2"
+                      fontSize="13px"
+                      color="#6b6890"
+                      fontWeight="600"
+                      pb="2px"
                     >
                       Total Users
                     </StatLabel>
                     <Flex>
-                      <StatNumber fontSize={{ base: "lg", md: "xl" }} color={textColor}>
+                      <StatNumber fontSize="24px" fontWeight="700" color={textColor}>
                         {userData.length}
                       </StatNumber>
                     </Flex>
                   </Stat>
                   <IconBox
-                    as="box"
-                    h={{ base: "35px", md: "45px" }}
-                    w={{ base: "35px", md: "45px" }}
-                    bg={customColor}
-                    transition="all 0.2s ease-in-out"
+                    as="div"
+                    h="46px"
+                    w="46px"
+                    borderRadius="14px"
+                    bg="linear-gradient(135deg, #7c3aed, #a855f7)"
+                    boxShadow="0 8px 18px rgba(124, 58, 237, 0.30)"
+                    flexShrink={0}
                   >
-                    <Icon
-                      as={FaUsers}
-                      h={{ base: "18px", md: "24px" }}
-                      w={{ base: "18px", md: "24px" }}
-                      color="white"
-                    />
+                    <Icon as={FaUsers} h="20px" w="20px" color="white" />
                   </IconBox>
                 </Flex>
               </CardBody>
@@ -1078,66 +1008,36 @@ function UserManagement() {
               cursor="pointer"
               onClick={() => handleCardClick("Active")}
               border={activeFilter === "Active" ? "2px solid" : "1px solid"}
-              borderColor={activeFilter === "Active" ? customColor : `${customColor}30`}
-              transition="all 0.2s ease-in-out"
-              bg="white"
-              position="relative"
-              overflow="hidden"
+              borderColor={activeFilter === "Active" ? customColor : "rgba(255, 255, 255, 0.85)"}
               w="100%"
-              _before={{
-                content: '""',
-                position: "absolute",
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                background: `linear-gradient(135deg, ${customColor}15, transparent)`,
-                opacity: 0,
-                transition: "opacity 0.2s ease-in-out",
-              }}
-              _hover={{
-                transform: "translateY(-4px)",
-                shadow: "xl",
-                _before: {
-                  opacity: 1,
-                },
-                borderColor: customColor,
-              }}
             >
-              <CardBody position="relative" zIndex={1} p={{ base: 3, md: 4 }}>
-                <Flex flexDirection="row" align="center" justify="space-between" w="100%">
+              <CardBody p={0}>
+                <Flex flexDirection="row" align="center" justify="space-between" w="100%" gap={3}>
                   <Stat me="2">
                     <StatLabel
-                      fontSize={{ base: "sm", md: "md" }}
-                      color="gray.600"
-                      fontWeight="bold"
+                      fontSize="13px"
+                      color="#6b6890"
+                      fontWeight="600"
                       pb="2px"
-                      lineHeight="1.2"
                     >
                       Active Users
                     </StatLabel>
                     <Flex>
-                      <StatNumber fontSize={{ base: "lg", md: "xl" }} color={textColor}>
+                      <StatNumber fontSize="24px" fontWeight="700" color={textColor}>
                         {userData.filter((a) => a.status === "Active").length}
                       </StatNumber>
                     </Flex>
                   </Stat>
                   <IconBox
-                    as="box"
-                    h={{ base: "35px", md: "45px" }}
-                    w={{ base: "35px", md: "45px" }}
-                    bg={customColor}
-                    transition="all 0.2s ease-in-out"
-                    _groupHover={{
-                      transform: "scale(1.1)",
-                    }}
+                    as="div"
+                    h="46px"
+                    w="46px"
+                    borderRadius="14px"
+                    bg="linear-gradient(135deg, #8b5cf6, #c084fc)"
+                    boxShadow="0 8px 18px rgba(124, 58, 237, 0.30)"
+                    flexShrink={0}
                   >
-                    <Icon
-                      as={IoCheckmarkDoneCircleSharp}
-                      h={{ base: "18px", md: "24px" }}
-                      w={{ base: "18px", md: "24px" }}
-                      color="white"
-                    />
+                    <Icon as={IoCheckmarkDoneCircleSharp} h="20px" w="20px" color="white" />
                   </IconBox>
                 </Flex>
               </CardBody>
@@ -1149,81 +1049,50 @@ function UserManagement() {
               cursor="pointer"
               onClick={() => handleCardClick("successOrders")}
               border={activeFilter === "successOrders" ? "2px solid" : "1px solid"}
-              borderColor={activeFilter === "successOrders" ? customColor : `${customColor}30`}
-              transition="all 0.2s ease-in-out"
-              bg="white"
-              position="relative"
-              overflow="hidden"
+              borderColor={activeFilter === "successOrders" ? customColor : "rgba(255, 255, 255, 0.85)"}
               w="100%"
-              _before={{
-                content: '""',
-                position: "absolute",
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                background: `linear-gradient(135deg, ${customColor}15, transparent)`,
-                opacity: 0,
-                transition: "opacity 0.2s ease-in-out",
-              }}
-              _hover={{
-                transform: "translateY(-4px)",
-                shadow: "xl",
-                _before: {
-                  opacity: 1,
-                },
-                borderColor: customColor,
-              }}
             >
-              <CardBody position="relative" zIndex={1} p={{ base: 3, md: 4 }}>
-                <Flex flexDirection="row" align="center" justify="space-between" w="100%">
+              <CardBody p={0}>
+                <Flex flexDirection="row" align="center" justify="space-between" w="100%" gap={3}>
                   <Stat me="2">
                     <StatLabel
-                      fontSize={{ base: "sm", md: "md" }}
-                      color="gray.600"
-                      fontWeight="bold"
+                      fontSize="13px"
+                      color="#6b6890"
+                      fontWeight="600"
                       pb="2px"
-                      lineHeight="1.2"
                     >
                       Successful Orders Users
                     </StatLabel>
                     <Flex>
-                      <StatNumber fontSize={{ base: "lg", md: "xl" }} color={textColor}>
+                      <StatNumber fontSize="24px" fontWeight="700" color={textColor}>
                         {userData.filter((a) => (a.successOrderCount || 0) > 0).length}
                       </StatNumber>
                     </Flex>
                   </Stat>
                   <IconBox
-                    as="box"
-                    h={{ base: "35px", md: "45px" }}
-                    w={{ base: "35px", md: "45px" }}
-                    bg={customColor}
-                    transition="all 0.2s ease-in-out"
-                    _groupHover={{
-                      transform: "scale(1.1)",
-                    }}
+                    as="div"
+                    h="46px"
+                    w="46px"
+                    borderRadius="14px"
+                    bg="linear-gradient(135deg, #6d28d9, #a855f7)"
+                    boxShadow="0 8px 18px rgba(124, 58, 237, 0.30)"
+                    flexShrink={0}
                   >
-                    <Icon
-                      as={FaShoppingBag}
-                      h={{ base: "18px", md: "24px" }}
-                      w={{ base: "18px", md: "24px" }}
-                      color="white"
-                    />
+                    <Icon as={FaShoppingBag} h="20px" w="20px" color="white" />
                   </IconBox>
                 </Flex>
               </CardBody>
             </Card>
           </SimpleGrid>
 
-          {/* Success/Error Message Display */}
           {error && (
             <Text
-              color="red.500"
-              mb={4}
+              color="red.600"
+              mt={4}
               p={3}
               border="1px"
               borderColor="red.200"
-              borderRadius="md"
+              borderRadius="12px"
               bg="red.50"
             >
               {error}
@@ -1231,12 +1100,12 @@ function UserManagement() {
           )}
           {success && (
             <Text
-              color="green.500"
-              mb={4}
+              color="green.700"
+              mt={4}
               p={3}
               border="1px"
               borderColor="green.200"
-              borderRadius="md"
+              borderRadius="12px"
               bg="green.50"
             >
               {success}
@@ -1244,8 +1113,8 @@ function UserManagement() {
           )}
 
           {/* Active Filter Display */}
-          <Flex justify="space-between" align="center" mb={4}>
-            <Text fontSize="lg" fontWeight="bold" color={textColor}>
+          <Flex justify="space-between" align="center" mt={4} flexWrap="wrap" gap={2}>
+            <Text fontSize="md" fontWeight="700" color={textColor}>
               {activeFilter === "Active" && "Active Users"}
               {activeFilter === "Inactive" && "Inactive Users"}
               {activeFilter === "successOrders" && "Successful Order Users"}
@@ -1256,10 +1125,6 @@ function UserManagement() {
                 size="sm"
                 variant="outline"
                 onClick={() => setActiveFilter("all")}
-                border="1px"
-                borderColor={customColor}
-                color={customColor}
-                _hover={{ bg: customColor, color: "white" }}
               >
                 Show All
               </Button>
@@ -1268,58 +1133,30 @@ function UserManagement() {
         </Box>
 
         {/* Table Container */}
-        <Box
-          mt={4}
-          flex="1"
-          display="flex"
-          flexDirection="column"
-          p={2}
-          pt={0}
-          overflow="hidden"
-        >
-          {/* Table Card */}
-          <Card
-            shadow="sm"
-            bg="white"
-            borderRadius="xl"
-            border="1px solid"
-            borderColor="gray.100"
-            display="flex"
-            flexDirection="column"
-            height="100%"
-            minH="0"
-          >
+        <Box minW={0}>
+          <Card p={0} display="flex" flexDirection="column" overflow="hidden">
             {/* Table Header */}
             <CardHeader
-              p={4}
-              bg="white"
-              flexShrink={0}
+              p={{ base: "16px", md: "20px" }}
               borderBottom="1px solid"
-              borderColor="gray.100"
-              borderRadius="xl xl 0 0"
+              borderColor="rgba(124, 58, 237, 0.12)"
             >
-              <Flex justify="space-between" align="center" flexWrap="wrap" gap={4}>
-                {/* Title */}
-                <Heading size="sm" fontWeight="bold" flexShrink={0} color="gray.700">
-                  👥 Users Table
+              <Flex justify="space-between" align="center" flexWrap="wrap" gap={3}>
+                <Heading size="sm" fontWeight="700" flexShrink={0} color="#1e1b3a">
+                  Users Table
                 </Heading>
 
                 {/* Search Bar */}
-                <Flex align="center" flex="1" maxW="400px">
+                <Flex align="center" flex={{ base: "1 1 100%", md: "1" }} maxW={{ base: "100%", md: "400px" }}>
                   <InputGroup size="sm" w="100%">
                     <InputLeftElement pointerEvents="none">
-                      <Icon as={FaSearch} color="gray.400" />
+                      <Icon as={FaSearch} color="#a29fc4" />
                     </InputLeftElement>
                     <Input
                       placeholder="Search by name, email, or phone..."
                       value={searchTerm}
                       onChange={handleSearchChange}
                       pl="36px"
-                      borderRadius="md"
-                      borderColor={`${customColor}50`}
-                      _hover={{ borderColor: customColor }}
-                      _focus={{ borderColor: customColor, boxShadow: `0 0 0 1px ${customColor}` }}
-                      bg="white"
                     />
                     {searchTerm && (
                       <InputRightElement>
@@ -1327,8 +1164,7 @@ function UserManagement() {
                           size="xs"
                           variant="ghost"
                           onClick={handleClearSearch}
-                          color="gray.400"
-                          _hover={{ color: "gray.600" }}
+                          color="#6b6890"
                         >
                           ✕
                         </Button>
@@ -1336,348 +1172,167 @@ function UserManagement() {
                     )}
                   </InputGroup>
                 </Flex>
-
-                {/* Add User Button */}
-                {/* <Button
-                  bg={customColor}
-                  _hover={{ bg: customHoverColor }}
-                  color="white"
-                  onClick={handleAddUser}
-                  fontSize="sm"
-                  borderRadius="8px"
-                  flexShrink={0}
-                >
-                  + Add User
-                </Button> */}
               </Flex>
             </CardHeader>
 
-            {/* Table Content Area - Scrollable Body with Fixed Header */}
-            <CardBody
-              bg="white"
-              borderRadius="0 0 xl xl"
-              flex="1"
-              display="flex"
-              flexDirection="column"
-              p={0}
-              overflow="hidden"
-            >
+            {/* Table Content Area */}
+            <CardBody p={0}>
               {tableLoading ? (
-                <Flex justify="center" align="center" py={10} flex="1">
+                <Flex justify="center" align="center" py={12}>
                   <Spinner size="xl" color={customColor} />
-                  <Text ml={4}>Loading users...</Text>
+                  <Text ml={4} color="#6b6890">Loading users...</Text>
                 </Flex>
               ) : (
-                <Box flex="1" display="flex" flexDirection="column" overflow="hidden">
+                <Box>
                   {currentItems.length > 0 ? (
                     <>
-                      {/* Fixed Table Container - Exact height for 5 rows */}
-                      <Box
-                        flex="1"
-                        display="flex"
-                        flexDirection="column"
-                        height="auto"
-                        minH="0"
-                        overflow="hidden"
-                      >
-                        {/* Scrollable Table Area */}
-                        <Box
-                          flex="1"
-                          overflowY="auto"
-                          overflowX="auto"
-                          css={{
-                            '&::-webkit-scrollbar': {
-                              width: '4px',
-                              height: '4px',
-                            },
-                            '&::-webkit-scrollbar-track': {
-                              background: 'transparent',
-                            },
-                            '&::-webkit-scrollbar-thumb': {
-                              background: 'rgba(0,0,0,0.1)',
-                              borderRadius: '10px',
-                            },
-                            '@media screen and (max-width: 768px)': {
-                              '&::-webkit-scrollbar': {
-                                width: '2px',
-                                height: '2px',
-                              },
-                              '&::-webkit-scrollbar-thumb': {
-                                background: 'rgba(0,0,0,0.2)',
-                              },
-                            },
-                            '&:hover::-webkit-scrollbar-thumb': {
-                              background: 'rgba(0,0,0,0.2)',
-                            },
-                          }}
-                        >
-                          <Table variant="simple" size={{ base: "sm", md: "md" }} bg="transparent" minW={{ base: "800px", lg: "100%" }}>
-                            {/* Fixed Header */}
-                            <Thead>
-                              <Tr>
-                                <Th
-                                  color="gray.100"
-                                  borderColor={`${customColor}30`}
-                                  position="sticky"
-                                  top={0}
-                                  bg={`${customColor}`}
-                                  zIndex={10}
-                                  fontWeight="bold"
-                                  fontSize="sm"
-                                  py={3}
-                                  borderBottom="2px solid"
-                                  borderBottomColor={`${customColor}50`}
-                                >
-                                  User
-                                </Th>
-                                <Th
-                                  color="gray.100"
-                                  borderColor={`${customColor}30`}
-                                  position="sticky"
-                                  top={0}
-                                  bg={`${customColor}`}
-                                  zIndex={10}
-                                  fontWeight="bold"
-                                  fontSize="sm"
-                                  py={3}
-                                  borderBottom="2px solid"
-                                  borderBottomColor={`${customColor}50`}
-                                >
-                                  Contact
-                                </Th>
-                                <Th
-                                  color="gray.100"
-                                  borderColor={`${customColor}30`}
-                                  position="sticky"
-                                  top={0}
-                                  bg={`${customColor}`}
-                                  zIndex={10}
-                                  fontWeight="bold"
-                                  fontSize="sm"
-                                  py={3}
-                                  borderBottom="2px solid"
-                                  borderBottomColor={`${customColor}50`}
-                                >
-                                  {activeFilter === "successOrders" ? "Success Orders" : "Total Orders"}
-                                </Th>
-                                <Th
-                                  color="gray.100"
-                                  borderColor={`${customColor}30`}
-                                  position="sticky"
-                                  top={0}
-                                  bg={`${customColor}`}
-                                  zIndex={10}
-                                  fontWeight="bold"
-                                  fontSize="sm"
-                                  py={3}
-                                  borderBottom="2px solid"
-                                  borderBottomColor={`${customColor}50`}
-                                >
-                                  Total Payment
-                                </Th>
-                                <Th
-                                  color="gray.100"
-                                  borderColor={`${customColor}30`}
-                                  position="sticky"
-                                  top={0}
-                                  bg={`${customColor}`}
-                                  zIndex={10}
-                                  fontWeight="bold"
-                                  fontSize="sm"
-                                  py={3}
-                                  borderBottom="2px solid"
-                                  borderBottomColor={`${customColor}50`}
-                                >
-                                  Actions
-                                </Th>
-                              </Tr>
-                            </Thead>
+                      <Box overflowX="auto" w="100%">
+                        <Table variant="simple" size={{ base: "sm", md: "md" }} bg="transparent" minW="640px">
+                          <Thead>
+                            <Tr>
+                              <Th>User</Th>
+                              <Th>Contact</Th>
+                              <Th>
+                                {activeFilter === "successOrders" ? "Success Orders" : "Total Orders"}
+                              </Th>
+                              <Th>Total Payment</Th>
+                              <Th>Actions</Th>
+                            </Tr>
+                          </Thead>
 
-                            {/* Scrollable Body */}
-                            <Tbody bg="transparent">
-                              {displayItems.map((user, index) => {
-                                // Handle empty rows
-                                if (user.isEmpty) {
-                                  return (
-                                    <Tr
-                                      key={user._id}
-                                      bg="transparent"
-                                      height="60px"
-                                    >
-                                      <Td borderColor={`${customColor}20`} colSpan={5}>
-                                        <Box height="60px" />
-                                      </Td>
-                                    </Tr>
-                                  );
-                                }
-
+                          <Tbody bg="transparent">
+                            {displayItems.map((user, index) => {
+                              if (user.isEmpty) {
                                 return (
-                                  <Tr
-                                    key={user._id || index}
-                                    bg="transparent"
-                                    _hover={{ bg: `${customColor}10` }}
-                                    borderBottom="1px"
-                                    borderColor={`${customColor}20`}
-                                    height="60px"
-                                  >
-                                    <Td borderColor={`${customColor}20`}>
-                                      <Flex align="center">
-                                        {(() => {
-                                          const userName = (user.firstName || user.lastName) ?
-                                            `${user.firstName || ""} ${user.lastName || ""}`.trim() :
-                                            (user.name || "Unknown User");
-                                          return (
-                                            <>
-                                              <Avatar
-                                                size="sm"
-                                                name={userName}
-                                                src={user.profileImage}
-                                                mr={3}
-                                              />
-                                              <Box>
-                                                <Text fontWeight="medium">{userName}</Text>
-                                                <Text fontSize="sm" color="gray.600">
-                                                  {user.email}
-                                                </Text>
-                                              </Box>
-                                            </>
-                                          );
-                                        })()}
-                                      </Flex>
-                                    </Td>
-                                    <Td borderColor={`${customColor}20`}>
-                                      <Box>
-                                        {/* <Text>{user.email}</Text> */}
-                                        <Text fontSize="sm" color="gray.600">
-                                          {user.phone || "No phone"}
-                                        </Text>
-                                      </Box>
-                                    </Td>
-                                    <Td borderColor={`${customColor}20`}>
-                                      <Text fontWeight="bold">
-                                        {activeFilter === "successOrders" ? (user.successOrderCount || 0) : (user.orderCount || 0)}
-                                      </Text>
-                                    </Td>
-                                    <Td borderColor={`${customColor}20`}>
-                                      <Text fontWeight="bold" color="green.500">
-                                        ₹{(user.totalPaid || 0).toLocaleString('en-IN')}
-                                      </Text>
-                                    </Td>
-                                    <Td borderColor={`${customColor}20`}>
-                                      <Flex gap={2}>
-                                        {/* <IconButton
-                                          aria-label="Edit user"
-                                          icon={<FaEdit />}
-                                          bg="white"
-                                          color={customColor}
-                                          border="1px"
-                                          borderColor={customColor}
-                                          _hover={{ bg: customColor, color: "white" }}
-                                          size="sm"
-                                          onClick={() => handleEditUser(user)}
-                                        /> */}
-                                        <IconButton
-                                          aria-label="Delete user"
-                                          icon={<FaTrash />}
-                                          bg="white"
-                                          color="red.500"
-                                          border="1px"
-                                          borderColor="red.500"
-                                          _hover={{ bg: "red.500", color: "white" }}
-                                          size="sm"
-                                          onClick={() => handleDeleteClick(user)}
-                                        />
-                                      </Flex>
+                                  <Tr key={user._id} bg="transparent" height="60px" _hover={{ bg: "transparent" }}>
+                                    <Td colSpan={5}>
+                                      <Box height="44px" />
                                     </Td>
                                   </Tr>
                                 );
-                              })}
-                            </Tbody>
-                          </Table>
-                        </Box>
+                              }
+
+                              return (
+                                <Tr key={user._id || index} height="60px">
+                                  <Td>
+                                    <Flex align="center">
+                                      {(() => {
+                                        const userName = (user.firstName || user.lastName) ?
+                                          `${user.firstName || ""} ${user.lastName || ""}`.trim() :
+                                          (user.name || "Unknown User");
+                                        return (
+                                          <>
+                                            <Avatar
+                                              size="sm"
+                                              name={userName}
+                                              src={user.profileImage}
+                                              bg="linear-gradient(135deg, #7c3aed, #a855f7)"
+                                              color="white"
+                                              mr={3}
+                                            />
+                                            <Box>
+                                              <Text fontWeight="600" color="#1e1b3a">{userName}</Text>
+                                              <Text fontSize="xs" color="#6b6890">
+                                                {user.email}
+                                              </Text>
+                                            </Box>
+                                          </>
+                                        );
+                                      })()}
+                                    </Flex>
+                                  </Td>
+                                  <Td>
+                                    <Text fontSize="sm" color="#6b6890">
+                                      {user.phone || "No phone"}
+                                    </Text>
+                                  </Td>
+                                  <Td>
+                                    <Badge bg="#f5f0ff" color="#5b21b6" fontWeight="700">
+                                      {activeFilter === "successOrders" ? (user.successOrderCount || 0) : (user.orderCount || 0)}
+                                    </Badge>
+                                  </Td>
+                                  <Td>
+                                    <Text fontWeight="700" color="#15803d">
+                                      ₹{(user.totalPaid || 0).toLocaleString('en-IN')}
+                                    </Text>
+                                  </Td>
+                                  <Td>
+                                    <Flex gap={2}>
+                                      <IconButton
+                                        aria-label="Delete user"
+                                        icon={<FaTrash />}
+                                        bg="rgba(255,255,255,0.8)"
+                                        color="red.500"
+                                        border="1px"
+                                        borderColor="red.300"
+                                        _hover={{ bg: "red.500", color: "white", borderColor: "red.500" }}
+                                        size="sm"
+                                        onClick={() => handleDeleteClick(user)}
+                                      />
+                                    </Flex>
+                                  </Td>
+                                </Tr>
+                              );
+                            })}
+                          </Tbody>
+                        </Table>
                       </Box>
 
-                      {/* Pagination Bar - Positioned at bottom right corner */}
+                      {/* Pagination Bar */}
                       {currentItems.length > 0 && (
                         <Box
-                          flexShrink={0}
                           p="16px"
                           borderTop="1px solid"
-                          borderColor={`${customColor}20`}
-                          bg="transparent"
+                          borderColor="rgba(124, 58, 237, 0.12)"
                         >
                           <Flex
-                            justify="flex-end" // Align to the right
+                            justify="space-between"
                             align="center"
+                            flexWrap="wrap"
                             gap={3}
                           >
-                            {/* Page Info */}
-                            <Text fontSize="sm" color="gray.600" display={{ base: "none", sm: "block" }}>
+                            <Text fontSize="sm" color="#6b6890">
                               Showing {indexOfFirstItem + 1}-{Math.min(indexOfLastItem, filteredData.length)} of {filteredData.length} users
                             </Text>
 
-                            {/* Pagination Controls */}
                             <Flex align="center" gap={2}>
                               <Button
                                 size="sm"
+                                variant="outline"
                                 onClick={handlePrevPage}
                                 isDisabled={currentPage === 1}
                                 leftIcon={<FaChevronLeft />}
-                                bg="white"
-                                color={customColor}
-                                border="1px"
-                                borderColor={customColor}
-                                _hover={{ bg: customColor, color: "white" }}
-                                _disabled={{
-                                  opacity: 0.5,
-                                  cursor: "not-allowed",
-                                  bg: "gray.100",
-                                  color: "gray.400",
-                                  borderColor: "gray.300"
-                                }}
                               >
                                 <Text display={{ base: "none", sm: "block" }}>Previous</Text>
                               </Button>
 
-                              {/* Page Number Display */}
                               <Flex
                                 align="center"
                                 gap={2}
-                                bg={`${customColor}10`}
+                                bg="#f5f0ff"
                                 px={3}
                                 py={1}
-                                borderRadius="6px"
-                                minW="80px"
+                                borderRadius="10px"
+                                minW="72px"
                                 justify="center"
                               >
                                 <Text fontSize="sm" fontWeight="bold" color={customColor}>
                                   {currentPage}
                                 </Text>
-                                <Text fontSize="sm" color="gray.500">
+                                <Text fontSize="sm" color="#a29fc4">
                                   /
                                 </Text>
-                                <Text fontSize="sm" color="gray.600" fontWeight="medium">
+                                <Text fontSize="sm" color="#6b6890" fontWeight="600">
                                   {totalPages}
                                 </Text>
                               </Flex>
 
                               <Button
                                 size="sm"
+                                variant="outline"
                                 onClick={handleNextPage}
                                 isDisabled={currentPage === totalPages}
                                 rightIcon={<FaChevronRight />}
-                                bg="white"
-                                color={customColor}
-                                border="1px"
-                                borderColor={customColor}
-                                _hover={{ bg: customColor, color: "white" }}
-                                _disabled={{
-                                  opacity: 0.5,
-                                  cursor: "not-allowed",
-                                  bg: "gray.100",
-                                  color: "gray.400",
-                                  borderColor: "gray.300"
-                                }}
                               >
                                 <Text display={{ base: "none", sm: "block" }}>Next</Text>
                               </Button>
@@ -1688,16 +1343,15 @@ function UserManagement() {
                     </>
                   ) : (
                     <Flex
-                      height="200px"
+                      minH="200px"
                       justify="center"
                       align="center"
+                      m={4}
                       border="1px dashed"
-                      borderColor={`${customColor}30`}
-                      borderRadius="md"
-                      flex="1"
-                      bg="transparent"
+                      borderColor="rgba(124, 58, 237, 0.25)"
+                      borderRadius="16px"
                     >
-                      <Text textAlign="center" color="gray.500" fontSize="lg">
+                      <Text textAlign="center" color="#6b6890" fontSize="md">
                         {dataLoaded
                           ? userData.length === 0
                             ? "No users found."
@@ -1720,14 +1374,21 @@ function UserManagement() {
         isOpen={isDeleteDialogOpen}
         leastDestructiveRef={cancelRef}
         onClose={handleCancelDelete}
+        isCentered
       >
-        <AlertDialogOverlay>
-          <AlertDialogContent>
-            <AlertDialogHeader fontSize="lg" fontWeight="bold">
+        <AlertDialogOverlay bg="rgba(30, 27, 58, 0.35)" backdropFilter="blur(4px)">
+          <AlertDialogContent
+            bg="rgba(255, 255, 255, 0.88)"
+            backdropFilter="blur(20px) saturate(160%)"
+            borderRadius="20px"
+            border="1px solid rgba(255, 255, 255, 0.9)"
+            mx="12px"
+          >
+            <AlertDialogHeader fontSize="lg" fontWeight="bold" color="#1e1b3a">
               Delete User
             </AlertDialogHeader>
 
-            <AlertDialogBody>
+            <AlertDialogBody color="#6b6890">
               {userToDelete && (
                 <>
                   Are you sure you want to delete <strong>{userToDelete.firstName} {userToDelete.lastName}</strong>?
@@ -1739,7 +1400,7 @@ function UserManagement() {
             </AlertDialogBody>
 
             <AlertDialogFooter>
-              <Button ref={cancelRef} onClick={handleCancelDelete}>
+              <Button ref={cancelRef} variant="ghost" onClick={handleCancelDelete}>
                 Cancel
               </Button>
               <Button

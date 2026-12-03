@@ -1,5 +1,4 @@
 import React, { useState } from "react";
-import { BASE_URL } from "../../config";
 import { ViewIcon, ViewOffIcon } from "@chakra-ui/icons";
 import {
   Flex,
@@ -11,31 +10,39 @@ import {
   InputRightElement,
   Text,
   useColorModeValue,
-  useToast,
   Icon,
   Box,
   VStack,
   HStack,
   keyframes,
+  Image,
 } from "@chakra-ui/react";
 import { MdAdminPanelSettings } from "react-icons/md";
+import AadviLogo from "assets/img/Aadvi-logo.391cb09fed9e3ccf27bb.png";
 import axios from "axios";
 
 import { useNavigate } from "react-router-dom";
+import { SERVER_BASE_URL as BASE_URL } from "../utils/axiosInstance";
+import useAppToast from "components/Toast/AppToast";
 
 function AdminLogin() {
   const navigate = useNavigate();
+  const isMountedRef = React.useRef(true);
 
   React.useEffect(() => {
+    isMountedRef.current = true;
     const token = localStorage.getItem("token");
     if (token) {
-      navigate("/admin/dashboard");
+      navigate("/admin/dashboard", { replace: true });
     }
+    return () => {
+      isMountedRef.current = false;
+    };
   }, [navigate]);
 
-  const bgForm = useColorModeValue("white", "gray.800");
-  const titleColor = useColorModeValue("blue.600", "blue.300");
-  const toast = useToast();
+  const bgForm = "rgba(255, 255, 255, 0.72)";
+  const titleColor = "#7c3aed";
+  const toast = useAppToast();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -62,7 +69,10 @@ function AdminLogin() {
   `;
 
   const handleLogin = async () => {
-    if (!email || !password) {
+    const cleanEmail = (email || "").trim().toLowerCase();
+    const cleanPassword = (password || "").trim();
+
+    if (!cleanEmail || !cleanPassword) {
       toast({
         title: "Missing fields",
         description: "Email and password are required",
@@ -73,7 +83,7 @@ function AdminLogin() {
       return;
     }
 
-    if (!emailRegex.test(email)) {
+    if (!emailRegex.test(cleanEmail)) {
       toast({
         title: "Invalid Email",
         description: "Please enter a valid email address",
@@ -84,7 +94,7 @@ function AdminLogin() {
       return;
     }
 
-    if (!passwordRegex.test(password)) {
+    if (!passwordRegex.test(cleanPassword)) {
       toast({
         title: "Invalid Password",
         description:
@@ -101,15 +111,25 @@ function AdminLogin() {
     try {
       const res = await axios.post(
         `${BASE_URL}/api/admins/login`,
-        { email, password },
+        { email: cleanEmail, password: cleanPassword },
         { headers: { "Content-Type": "application/json" } }
       );
 
-      const { token, name, role } = res.data;
+      const { token, id, _id, name, role, status } = res.data;
 
       // ✅ Store token and user info in localStorage     
       localStorage.setItem("token", token);
-      localStorage.setItem("user", JSON.stringify({ name, email, role }));
+      localStorage.setItem(
+        "user",
+        JSON.stringify({
+          id: id || _id,
+          _id: _id || id,
+          name,
+          email: cleanEmail,
+          role,
+          status,
+        })
+      );
 
       toast({
         title: "Login Successful",
@@ -119,166 +139,54 @@ function AdminLogin() {
         isClosable: true,
       });
 
-      // Redirect to dashboard using hash router
-      window.location.href = "#/admin/dashboard";
+      navigate("/admin/dashboard", { replace: true });
     } catch (err) {
       console.error("Login error:", err);
+      const serverMessage = err.response?.data?.message || err.response?.data?.error;
       toast({
         title: "Login Failed",
-        description: err.response?.data?.message || "Server error",
+        description: serverMessage || (err.response?.status === 400 ? "Invalid email or password" : "Server error"),
         status: "error",
-        duration: 3000,
+        duration: 4000,
         isClosable: true,
       });
     } finally {
-      setLoading(false);
+      if (isMountedRef.current) {
+        setLoading(false);
+      }
     }
   };
 
   return (
     <Flex
-      position="fixed"
-      top="0"
-      left="0"
       w="100%"
-      h="100vh"
+      flex="1"
       alignItems="center"
       justifyContent="center"
-      bg="linear-gradient(135deg, #0EA5E9 0%, #0284C7 50%, #0369A1 100%)"
-      overflow="hidden"
-      _before={{
-        content: '""',
-        position: "absolute",
-        top: 0,
-        left: 0,
-        w: "100%",
-        h: "100%",
-        background: `
-          radial-gradient(circle at 20% 20%, rgba(14, 165, 233, 0.4) 0%, transparent 50%),
-          radial-gradient(circle at 80% 80%, rgba(2, 132, 199, 0.3) 0%, transparent 50%),
-          radial-gradient(circle at 40% 60%, rgba(3, 105, 161, 0.2) 0%, transparent 50%)
-        `,
-        zIndex: 1,
-      }}
+      px={{ base: "12px", md: "24px" }}
+      py={{ base: "28px", md: "48px" }}
+      position="relative"
+      zIndex={1}
     >
-      {/* Animated Background Elements */}
-      <Box
-        position="absolute"
-        top="15%"
-        left="5%"
-        w={{
-          base: "30px",      // 320px-480px
-          sm: "40px",        // 481px-767px  
-          md: "50px",        // 768px-1024px
-          lg: "60px",        // 1025px-1280px
-          xl: "70px"         // 1281px+
-        }}
-        h={{
-          base: "30px",
-          sm: "40px",
-          md: "50px",
-          lg: "60px",
-          xl: "70px"
-        }}
-        bg="rgba(255,255,255,0.15)"
-        borderRadius="20%"
-        animation={`${floatAnimation} 4s ease-in-out infinite`}
-        zIndex="1"
-      />
-
-      <Box
-        position="absolute"
-        bottom="25%"
-        right="8%"
-        w={{
-          base: "25px",
-          sm: "35px",
-          md: "45px",
-          lg: "55px",
-          xl: "65px"
-        }}
-        h={{
-          base: "25px",
-          sm: "35px",
-          md: "45px",
-          lg: "55px",
-          xl: "65px"
-        }}
-        bg="rgba(255,255,255,0.1)"
-        borderRadius="30%"
-        animation={`${floatAnimation} 5s ease-in-out infinite 0.5s`}
-        zIndex="1"
-      />
-
-      <Box
-        position="absolute"
-        top="60%"
-        left="85%"
-        w={{
-          base: "20px",
-          sm: "30px",
-          md: "40px",
-          lg: "50px",
-          xl: "60px"
-        }}
-        h={{
-          base: "20px",
-          sm: "30px",
-          md: "40px",
-          lg: "50px",
-          xl: "60px"
-        }}
-        bg="rgba(255,255,255,0.12)"
-        borderRadius="25%"
-        animation={`${floatAnimation} 6s ease-in-out infinite 1s`}
-        zIndex="1"
-      />
-
-      {/* Main Login Container */}
+      {/* Main Login Glass Container */}
       <Flex
         direction="column"
-        w={{
-          base: "90%",        // 320px-480px
-          sm: "85%",          // 481px-767px
-          md: "75%",          // 768px-1024px
-          lg: "65%",          // 1025px-1280px
-          xl: "55%"           // 1281px+
-        }}
-        h={{
-          xl: "90%"
-        }}
-        maxW={{
-          base: "400px",      // 320px-480px
-          sm: "450px",        // 481px-767px
-          md: "500px",        // 768px-1024px
-          lg: "550px",        // 1025px-1280px
-          xl: "500px"         // 1281px+
-        }}
+        w="100%"
+        maxW="460px"
         bg={bgForm}
-        borderRadius={{
-          base: "20px",       // 320px-480px
-          sm: "25px",         // 481px-767px
-          md: "30px",         // 768px-1024px
-          lg: "35px",         // 1025px-1280px
-          xl: "40px"          // 1281px+
-        }}
-        boxShadow="0 25px 50px -12px rgba(0, 0, 0, 0.4), 0 0 30px rgba(14, 165, 233, 0.3)"
+        backdropFilter="blur(18px) saturate(160%)"
+        sx={{ WebkitBackdropFilter: "blur(18px) saturate(160%)" }}
+        border="1px solid rgba(255, 255, 255, 0.85)"
+        borderRadius="20px"
+        boxShadow="0 20px 50px rgba(124, 58, 237, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.9)"
         overflow="hidden"
-        zIndex="2"
-        animation={`${slideIn} 0.6s ease-out`}
+        animation={`${slideIn} 0.5s ease-out`}
       >
         {/* Header Section */}
         <Flex
-          bg="linear-gradient(135deg, #0EA5E9 0%, #0284C7 100%)"
+          bg="linear-gradient(120deg, #6d28d9, #8b5cf6 55%, #c084fc)"
           color="white"
-          p={{
-            base: "25px",     // 320px-480px
-            sm: "30px",       // 481px-767px
-            md: "35px",       // 768px-1024px
-            lg: "40px",       // 1025px-1280px
-            xl: "45px"        // 1281px+
-          }}
-          h="200px"
+          p={{ base: "24px", md: "32px" }}
           direction="column"
           align="center"
           textAlign="center"
@@ -287,100 +195,79 @@ function AdminLogin() {
           _before={{
             content: '""',
             position: "absolute",
-            top: 0,
-            left: 0,
-            w: "100%",
-            h: "100%",
-            background: "linear-gradient(45deg, transparent 30%, rgba(255,255,255,0.1) 50%, transparent 70%)",
-            animation: `${shimmerAnimation} 3s infinite linear`,
+            width: "180px",
+            height: "180px",
+            borderRadius: "50%",
+            background: "rgba(255,255,255,0.14)",
+            right: "-40px",
+            top: "-70px",
+          }}
+          _after={{
+            content: '""',
+            position: "absolute",
+            width: "120px",
+            height: "120px",
+            borderRadius: "50%",
+            background: "rgba(255,255,255,0.12)",
+            left: "-30px",
+            bottom: "-50px",
           }}
         >
-          <Box
-            w={{
-              base: "60px",   // 320px-480px
-              sm: "70px",     // 481px-767px
-              md: "80px",     // 768px-1024px
-              lg: "90px",     // 1025px-1280px
-              xl: "15%"     // 1281px+
-            }}
-            h={{
-              base: "60px",
-              sm: "70px",
-              md: "80px",
-              lg: "90px",
-              xl: "100%"
-            }}
-            bg="rgba(255,255,255,0.2)"
-            borderRadius="50%"
-            display="flex"
-            alignItems="center"
-            justifyContent="center"
-            boxShadow="0 8px 25px rgba(0,0,0,0.2)"
+          <Flex
+            w="72px"
+            h="72px"
+            bg="rgba(255,255,255,0.95)"
+            border="1px solid rgba(255,255,255,0.6)"
+            borderRadius="full"
+            align="center"
+            justify="center"
+            boxShadow="0 8px 25px rgba(91, 33, 182, 0.25)"
+            overflow="hidden"
+            p="4px"
+            position="relative"
+            zIndex={1}
           >
-            <Icon as={MdAdminPanelSettings} h="60px" w="60px" color="white" />
-          </Box>
+            <Image src={AadviLogo} alt="Label Aadvi" w="100%" h="100%" objectFit="contain" />
+          </Flex>
 
           <Text
-            fontSize={{
-              base: "22px",   // 320px-480px
-              sm: "24px",     // 481px-767px
-              md: "26px",     // 768px-1024px
-              lg: "28px",     // 1025px-1280px
-              xl: "30px"      // 1281px+
-            }}
-            fontWeight="bold"
+            fontSize={{ base: "22px", md: "26px" }}
+            fontWeight="800"
+            letterSpacing="-0.02em"
             mt={3}
-
+            position="relative"
+            zIndex={1}
           >
-            Admin Portal
+            Label Aadvi
+          </Text>
+          <Text fontSize="13px" opacity={0.9} mt={1} position="relative" zIndex={1}>
+            Label Aadvi Admin Console
           </Text>
         </Flex>
 
         {/* Form Section */}
-        <Flex
-          direction="column"
-          justify="center"
-          p={{
-            base: "25px",     // 320px-480px
-            sm: "30px",       // 481px-767px
-            md: "35px",       // 768px-1024px  
-            lg: "40px",       // 1025px-1280px
-            xl: "45px"        // 1281px+
-          }}
-        >
-          <VStack spacing={{
-            base: "20px",     // 320px-480px
-            sm: "22px",       // 481px-767px
-            md: "25px",       // 768px-1024px
-            lg: "28px",       // 1025px-1280px
-            xl: "30px"        // 1281px+
-          }} align="stretch">
+        <Flex direction="column" justify="center" p={{ base: "22px", md: "32px" }}>
+          <VStack spacing="20px" align="stretch">
             <FormControl>
               <FormLabel
-                fontSize={{
-                  base: "14px",  // 320px-480px
-                  sm: "15px",    // 481px-767px
-                  md: "16px",    // 768px-1024px
-                  lg: "16px",    // 1025px-1280dx
-                  xl: "17px"     // 1281px+
-                }}
+                fontSize="13px"
                 fontWeight="600"
-                color="gray.700"
+                color="#1e1b3a"
                 display="flex"
                 alignItems="center"
                 gap="8px"
               >
-                <Box
-                  w="20px"
-                  h="20px"
-                  bg="blue.100"
-                  borderRadius="50%"
-                  display="flex"
-                  alignItems="center"
-                  justifyContent="center"
+                <Flex
+                  w="22px"
+                  h="22px"
+                  bg="#f5f0ff"
+                  color="#7c3aed"
+                  borderRadius="full"
+                  align="center"
+                  justify="center"
                 >
-                  <Text fontSize="12px">📧</Text>
-                </Box>
+                  <Text fontSize="11px">📧</Text>
+                </Flex>
                 Email Address
               </FormLabel>
               <Input
@@ -388,133 +275,80 @@ function AdminLogin() {
                 placeholder="admin@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                size={{
-                  base: "md",    // 320px-480px
-                  sm: "lg",      // 481px-767px
-                  md: "lg",      // 768px-1024px
-                  lg: "lg",      // 1025px-1280px
-                  xl: "lg"       // 1281px+
-                }}
-                h={{
-                  base: "45px",  // 320px-480px
-                  sm: "48px",    // 481px-767px
-                  md: "50px",    // 768px-1024px
-                  lg: "52px",    // 1025px-1280px
-                  xl: "55px"     // 1281px+
-                }}
-                p="4px"
+                h="46px"
+                px="14px"
                 borderRadius="12px"
-                border="2px solid"
-                borderColor="gray.200"
-                bg="white"
-                _hover={{ borderColor: "blue.300" }}
-                _focus={{ 
-                  borderColor: "blue.500", 
-                  boxShadow: "0 0 0 3px rgba(14, 165, 233, 0.15)",
-                  bg: "white"
+                border="1px solid"
+                borderColor="rgba(124, 58, 237, 0.18)"
+                bg="rgba(255, 255, 255, 0.85)"
+                color="#1e1b3a"
+                _hover={{ borderColor: "rgba(124, 58, 237, 0.4)" }}
+                _focus={{
+                  borderColor: "#7c3aed",
+                  boxShadow: "0 0 0 3px rgba(124, 58, 237, 0.2)",
+                  bg: "#ffffff",
                 }}
-                transition="all 0.3s ease"
+                transition="all 0.2s ease"
               />
             </FormControl>
 
             <FormControl>
               <FormLabel
-                fontSize={{
-                  base: "14px",
-                  sm: "15px",
-                  md: "16px",
-                  lg: "16px",
-                  xl: "17px"
-                }}
+                fontSize="13px"
                 fontWeight="600"
-                color="gray.700"
+                color="#1e1b3a"
                 display="flex"
                 alignItems="center"
                 gap="8px"
               >
-                <Box
-                  w="20px"
-                  h="20px"
-                  bg="blue.100"
-                  borderRadius="50%"
-                  display="flex"
-                  alignItems="center"
-                  justifyContent="center"
+                <Flex
+                  w="22px"
+                  h="22px"
+                  bg="#f5f0ff"
+                  color="#7c3aed"
+                  borderRadius="full"
+                  align="center"
+                  justify="center"
                 >
-                  <Text fontSize="12px">🔒</Text>
-                </Box>
+                  <Text fontSize="11px">🔒</Text>
+                </Flex>
                 Password
               </FormLabel>
-              <InputGroup size={{
-                base: "md",
-                sm: "lg",
-                md: "lg",
-                lg: "lg",
-                xl: "lg"
-              }}>
+              <InputGroup>
                 <Input
                   type={showPassword ? "text" : "password"}
                   placeholder="Enter your password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  h={{
-                    base: "45px",
-                    sm: "48px",
-                    md: "50px",
-                    lg: "52px",
-                    xl: "55px"
-                  }}
-                  p="4px"
+                  h="46px"
+                  px="14px"
+                  pr="48px"
                   borderRadius="12px"
-                  border="2px solid"
-                  borderColor="gray.200"
-                  bg="white"
-                  _hover={{ borderColor: "blue.300" }}
-                  _focus={{ 
-                    borderColor: "blue.500", 
-                    boxShadow: "0 0 0 3px rgba(14, 165, 233, 0.15)",
-                    bg: "white"
+                  border="1px solid"
+                  borderColor="rgba(124, 58, 237, 0.18)"
+                  bg="rgba(255, 255, 255, 0.85)"
+                  color="#1e1b3a"
+                  _hover={{ borderColor: "rgba(124, 58, 237, 0.4)" }}
+                  _focus={{
+                    borderColor: "#7c3aed",
+                    boxShadow: "0 0 0 3px rgba(124, 58, 237, 0.2)",
+                    bg: "#ffffff",
                   }}
-                  transition="all 0.3s ease"
+                  transition="all 0.2s ease"
                 />
-                <InputRightElement
-                  h={{
-                    base: "45px",
-                    sm: "48px",
-                    md: "50px",
-                    lg: "52px",
-                    xl: "55px"
-                  }}
-                  w={{
-                    base: "55px",
-                    sm: "60px",
-                    md: "60px",
-                    lg: "65px",
-                    xl: "65px"
-                  }}
-                >
+                <InputRightElement h="46px" w="48px">
                   <Button
-                    h={{
-                      base: "32px",
-                      sm: "34px",
-                      md: "36px",
-                      lg: "38px",
-                      xl: "40px"
-                    }}
-                    w={{
-                      base: "32px",
-                      sm: "34px",
-                      md: "36px",
-                      lg: "38px",
-                      xl: "40px"
-                    }}
-                    bg="gray.100"
-                    _hover={{ bg: "gray.200" }}
+                    h="32px"
+                    w="32px"
+                    minW="32px"
+                    p={0}
+                    bg="#f5f0ff"
+                    color={titleColor}
+                    _hover={{ bg: "#ede9fe" }}
                     onClick={() => setShowPassword(!showPassword)}
                     borderRadius="10px"
-                    transition="all 0.3s ease"
                   >
-                    {showPassword ? <ViewIcon color="blue.500" /> : <ViewOffIcon color="blue.500" />}
+                    {showPassword ? <ViewIcon /> : <ViewOffIcon />}
                   </Button>
                 </InputRightElement>
               </InputGroup>
@@ -522,77 +356,45 @@ function AdminLogin() {
 
             <Button
               w="100%"
-              h={{
-                base: "48px",   // 320px-480px
-                sm: "50px",     // 481px-767px
-                md: "52px",     // 768px-1024px
-                lg: "55px",     // 1025px-1280px
-                xl: "58px"      // 1281px+
-              }}
-              borderRadius="14px"
-              bg="linear-gradient(135deg, #0EA5E9 0%, #0284C7 100%)"
+              h="48px"
+              borderRadius="12px"
+              bg="linear-gradient(135deg, #7c3aed, #a855f7)"
               color="white"
               onClick={handleLogin}
               isLoading={loading}
               loadingText="Authenticating..."
-              fontSize={{
-                base: "16px",   // 320px-480px
-                sm: "17px",     // 481px-767px
-                md: "18px",     // 768px-1024px
-                lg: "18px",     // 1025px-1280px
-                xl: "19px"      // 1281px+
-              }}
-              fontWeight="bold"
-              _hover={{ 
-                bg: "linear-gradient(135deg, #0284C7 0%, #0EA5E9 100%)",
-                transform: "translateY(-2px)",
-                boxShadow: "0 12px 30px rgba(14, 165, 233, 0.4)"
+              fontSize="15px"
+              fontWeight="700"
+              boxShadow="0 8px 24px rgba(124, 58, 237, 0.32)"
+              _hover={{
+                bg: "linear-gradient(135deg, #6d28d9, #9333ea)",
+                transform: "translateY(-1px)",
+                boxShadow: "0 12px 30px rgba(124, 58, 237, 0.4)",
               }}
               _active={{
                 transform: "translateY(0)",
-                boxShadow: "0 6px 20px rgba(14, 165, 233, 0.3)"
+                boxShadow: "0 6px 18px rgba(124, 58, 237, 0.3)",
               }}
               _disabled={{
                 opacity: 0.7,
                 cursor: "not-allowed",
-                transform: "none"
+                transform: "none",
               }}
-              transition="all 0.3s ease"
-              boxShadow="0 8px 25px rgba(14, 165, 233, 0.25)"
+              transition="all 0.2s ease"
             >
-              {loading ? "🔐 Authenticating..." : "🚀 Sign In to Dashboard"}
+              {loading ? "Authenticating..." : "Sign In to Dashboard"}
             </Button>
 
             {/* Security Footer */}
-            <HStack
-              justify="center"
-              spacing="8px"
-              mt={{
-                base: "10px",   // 320px-480px
-                sm: "12px",     // 481px-767px
-                md: "15px",     // 768px-1024px
-                lg: "18px",     // 1025px-1280px
-                xl: "20px"      // 1281px+
-              }}
-            >
+            <HStack justify="center" spacing="8px" pt="4px">
               <Box
-                w="12px"
-                h="12px"
-                bg="green.400"
+                w="10px"
+                h="10px"
+                bg="#10b981"
                 borderRadius="50%"
                 animation={`${floatAnimation} 2s ease-in-out infinite`}
               />
-              <Text
-                fontSize={{
-                  base: "12px",   // 320px-480px
-                  sm: "13px",     // 481px-767px
-                  md: "14px",     // 768px-1024px
-                  lg: "14px",     // 1025px-1280px
-                  xl: "14px"      // 1281px+
-                }}
-                color="gray.500"
-                fontWeight="500"
-              >
+              <Text fontSize="13px" color="#6b6890" fontWeight="500">
                 Secure • Encrypted • Protected
               </Text>
             </HStack>
