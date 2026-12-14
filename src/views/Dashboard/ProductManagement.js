@@ -18,9 +18,14 @@ import {
   updateOffer,
   deleteOffer,
   getAllColors,
+  getTaxRules,
   SYSTEM_MAIN_COLORS,
 } from "../utils/axiosInstance";
 import { compressImageForUpload } from "../utils/imageCompression";
+import {
+  getStoredAdminUser,
+  hasAdminModulePermission,
+} from "../utils/adminPermissions";
 
 import {
   Flex,
@@ -67,6 +72,7 @@ import {
   PopoverTrigger,
   PopoverContent,
   PopoverBody,
+  Tooltip,
   useDisclosure,
 } from "@chakra-ui/react";
 
@@ -95,6 +101,7 @@ import {
   FaExclamationTriangle,
   FaChartLine,
   FaPlus,
+  FaPowerOff,
   FaTimes,
   FaPercentage,
 } from "react-icons/fa";
@@ -305,7 +312,7 @@ function MainColorSelect({
   );
 }
 
-export default function ProductManagement() {
+export default function ProductManagement({ initialView = "categories" }) {
   const textColor = "#1e1b3a";
   const chartGridBorderColor = "rgba(124, 58, 237, 0.12)";
   const chartTooltipTheme = "light";
@@ -318,12 +325,43 @@ export default function ProductManagement() {
   const customColor = "#7c3aed";
   const customHoverColor = "#5b21b6";
 
+  const storedAdminUser = getStoredAdminUser();
+  const canAccessProducts = hasAdminModulePermission(storedAdminUser, "products");
+  const canAccessCoupons = hasAdminModulePermission(storedAdminUser, "coupons");
+  const resolveAllowedProductView = (requested) => {
+    if (requested === "offers" && canAccessCoupons) return "offers";
+    if (requested !== "offers" && canAccessProducts) return requested;
+    if (canAccessProducts) return "categories";
+    if (canAccessCoupons) return "offers";
+    return requested;
+  };
+
   const [currentUser, setCurrentUser] = useState(null);
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
   const [offers, setOffers] = useState([]);
-  const [currentView, setCurrentView] = useState("categories");
+  const [taxRules, setTaxRules] = useState([]);
+  const [currentView, setCurrentView] = useState(() => resolveAllowedProductView(initialView));
+
+  useEffect(() => {
+    if (initialView === "offers" && canAccessCoupons) {
+      setCurrentView("offers");
+    } else if (
+      ["products", "categories", "stock"].includes(initialView) &&
+      canAccessProducts
+    ) {
+      setCurrentView(initialView);
+    } else if (canAccessProducts) {
+      setCurrentView("products");
+    } else if (canAccessCoupons) {
+      setCurrentView("offers");
+    } else {
+      setCurrentView(initialView);
+    }
+    setCurrentPage(1);
+    setSearchTerm("");
+  }, [initialView, canAccessProducts, canAccessCoupons]);
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -372,6 +410,11 @@ export default function ProductManagement() {
   storage: "128",
   description: "",
   status: "Available",
+  taxRuleId: "",
+  shippingWeightKg: "",
+  shippingLengthCm: "",
+  shippingBreadthCm: "",
+  shippingHeightCm: "",
   images: [],
 };
 
@@ -391,9 +434,12 @@ export default function ProductManagement() {
     discount_value: "",
     min_order_amount: "",
     expiry_date: "",
-    usage_limit: "",
+    usage_limit: "100",
+    per_user_limit: "1",
+    applyTo: "all",
     category: "",
-    product: ""
+    product: "",
+    isActive: true,
   });
 
   // System-controlled 30 Main Colors (loaded from backend /api/colors with controlled 30-color fallback) & Size management states
@@ -1053,17 +1099,19 @@ export default function ProductManagement() {
       setIsLoadingProducts(true);
       setIsLoadingOrders(true);
 
-      const [categoryData, productData, ordersData, offerData, colorData] = await Promise.all([
+      const [categoryData, productData, ordersData, offerData, colorData, taxRuleData] = await Promise.all([
         getAllCategories(),
         getAllProducts(),
         getAllOrders(),
         getAllOffers(),
         getAllColors().catch(() => ({ data: SYSTEM_MAIN_COLORS, fromFallback: true })),
+        getTaxRules().catch(() => ({ data: [] })),
       ]);
 
       setCategories(categoryData.categories || categoryData.data || []);
       setProducts(productData.products || productData.data || []);
       setOffers(offerData.offers || offerData.data || offerData || []);
+      setTaxRules(Array.isArray(taxRuleData?.data) ? taxRuleData.data : []);
       const hasFallback = Boolean(colorData?.fromFallback) || !(Array.isArray(colorData?.data) && colorData.data.length > 0);
       setUsingColorFallback(hasFallback);
       setMainColors(
@@ -1127,9 +1175,15 @@ export default function ProductManagement() {
     }
   };
 
-  const handleBack = () => {
+  const handleBack = (nextView) => {
+    const targetView =
+      typeof nextView === "string"
+        ? nextView
+        : currentView === "addProduct"
+          ? "products"
+          : "categories";
     revokePreviewIfBlob(newCategory.imagePreview);
-    setCurrentView("categories");
+    setCurrentView(targetView);
     setSelectedCategory(null);
     setSelectedProduct(null);
     setNewCategory(initialCategory);
@@ -1146,6 +1200,25 @@ export default function ProductManagement() {
   };
 
   // Discount Modal Handlers
+  const handleOpenCreateCouponModal = () => {
+    setEditingOffer(null);
+    setDiscountProduct(null);
+    setDiscountFormData({
+      couponcode: "",
+      discount_type: "percent",
+      discount_value: "",
+      min_order_amount: "",
+      expiry_date: "",
+      usage_limit: "100",
+      per_user_limit: "1",
+      applyTo: "all",
+      category: "",
+      product: "",
+      isActive: true,
+    });
+    setIsDiscountModalOpen(true);
+  };
+
   const handleOpenDiscountModal = (product) => {
     setEditingOffer(null);
     setDiscountProduct(product);
@@ -1155,9 +1228,12 @@ export default function ProductManagement() {
       discount_value: "",
       min_order_amount: "",
       expiry_date: "",
-      usage_limit: "",
-      category: product.category?._id || product.category || "",
-      product: product._id
+      usage_limit: "100",
+      per_user_limit: "1",
+      applyTo: "product",
+      category: "",
+      product: product._id,
+      isActive: true,
     });
     setIsDiscountModalOpen(true);
   };
@@ -1171,15 +1247,26 @@ export default function ProductManagement() {
       discount_value: "",
       min_order_amount: "",
       expiry_date: "",
-      usage_limit: "",
+      usage_limit: "100",
+      per_user_limit: "1",
+      applyTo: "category",
       category: category._id,
-      product: ""
+      product: "",
+      isActive: true,
     });
     setIsDiscountModalOpen(true);
   };
 
   const handleApplyDiscount = async () => {
-    if (!discountFormData.couponcode || !discountFormData.discount_value || !discountFormData.expiry_date) {
+    const cleanCode = String(discountFormData.couponcode || "").trim().toUpperCase();
+    const valNum = Number(discountFormData.discount_value);
+    const minAmtNum = Number(discountFormData.min_order_amount || 0);
+    const usageLimNum =
+      discountFormData.usage_limit === "" ? 100 : Number(discountFormData.usage_limit);
+    const perUserNum =
+      discountFormData.per_user_limit === "" ? 1 : Number(discountFormData.per_user_limit);
+
+    if (!cleanCode || discountFormData.discount_value === "" || !discountFormData.expiry_date) {
       toast({
         title: "Validation Error",
         description: "Please fill in coupon code, discount value, and expiry date.",
@@ -1190,24 +1277,92 @@ export default function ProductManagement() {
       return;
     }
 
+    if (!Number.isFinite(valNum) || valNum < 0) {
+      toast({
+        title: "Invalid Discount",
+        description: "Discount value cannot be negative.",
+        status: "error",
+        duration: 3000,
+        isClosable: true,
+      });
+      return;
+    }
+
+    if (discountFormData.discount_type === "percent" && valNum > 100) {
+      toast({
+        title: "Invalid Percentage",
+        description: "Percentage discount must be between 0 and 100.",
+        status: "error",
+        duration: 3000,
+        isClosable: true,
+      });
+      return;
+    }
+
+    if (!Number.isFinite(minAmtNum) || minAmtNum < 0) {
+      toast({
+        title: "Invalid Minimum Order",
+        description: "Minimum order amount cannot be negative.",
+        status: "error",
+        duration: 3000,
+        isClosable: true,
+      });
+      return;
+    }
+
+    if (!Number.isInteger(usageLimNum) || usageLimNum < 0 || !Number.isInteger(perUserNum) || perUserNum < 1) {
+      toast({
+        title: "Invalid Limits",
+        description: "Total usage limit must be >= 0 and per-customer limit must be >= 1.",
+        status: "error",
+        duration: 3000,
+        isClosable: true,
+      });
+      return;
+    }
+
+    if (discountFormData.applyTo === "category" && !discountFormData.category) {
+      toast({
+        title: "Category Required",
+        description: "Please select a target category.",
+        status: "error",
+        duration: 3000,
+        isClosable: true,
+      });
+      return;
+    }
+
+    if (discountFormData.applyTo === "product" && !discountFormData.product) {
+      toast({
+        title: "Product Required",
+        description: "Please select a target product.",
+        status: "error",
+        duration: 3000,
+        isClosable: true,
+      });
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const dataToSubmit = {
-        ...discountFormData,
-        discount_value: Number(discountFormData.discount_value),
-        min_order_amount: Number(discountFormData.min_order_amount || 0),
-        usage_limit: Number(discountFormData.usage_limit || 0),
+        couponcode: cleanCode,
+        discount_type: discountFormData.discount_type,
+        discount_value: valNum,
+        min_order_amount: Math.max(0, minAmtNum),
+        expiry_date: discountFormData.expiry_date,
+        usage_limit: usageLimNum,
+        per_user_limit: perUserNum,
+        isActive: Boolean(discountFormData.isActive),
+        category: discountFormData.applyTo === "category" ? discountFormData.category : null,
+        product: discountFormData.applyTo === "product" ? discountFormData.product : null,
       };
-
-      // Clean up empty strings for IDs to avoid BSON Cast errors
-      if (!dataToSubmit.product) delete dataToSubmit.product;
-      if (!dataToSubmit.category) delete dataToSubmit.category;
 
       if (editingOffer) {
         await updateOffer(editingOffer._id, dataToSubmit);
         toast({
           title: "Offer Updated",
-          description: `Offer "${discountFormData.couponcode}" updated successfully.`,
+          description: `Coupon "${cleanCode}" updated successfully.`,
           status: "success",
           duration: 3000,
           isClosable: true,
@@ -1216,7 +1371,7 @@ export default function ProductManagement() {
         await createOffer(dataToSubmit);
         toast({
           title: "Offer Created",
-          description: `Offer "${discountFormData.couponcode}" applied successfully.`,
+          description: `Coupon "${cleanCode}" created successfully.`,
           status: "success",
           duration: 3000,
           isClosable: true,
@@ -1228,10 +1383,10 @@ export default function ProductManagement() {
       fetchData();
     } catch (error) {
       toast({
-        title: editingOffer ? "Error Updating Offer" : "Error Creating Offer",
+        title: editingOffer ? "Error Updating Coupon" : "Error Creating Coupon",
         description: error.response?.data?.message || error.message || "Operation failed.",
         status: "error",
-        duration: 3000,
+        duration: 4000,
         isClosable: true,
       });
     } finally {
@@ -1239,26 +1394,57 @@ export default function ProductManagement() {
     }
   };
 
+  const handleToggleOfferStatus = async (offer) => {
+    const nextActive = !(offer.isActive !== false);
+    try {
+      await updateOffer(offer._id, { isActive: nextActive });
+      toast({
+        title: nextActive ? "Coupon Activated" : "Coupon Deactivated",
+        description: `"${offer.couponcode}" is now ${nextActive ? "Active" : "Inactive"}.`,
+        status: "success",
+        duration: 2500,
+        isClosable: true,
+      });
+      fetchData();
+    } catch (error) {
+      toast({
+        title: "Status Update Failed",
+        description: error?.message || "Could not update coupon status.",
+        status: "error",
+        duration: 3000,
+        isClosable: true,
+      });
+    }
+  };
+
   const handleEditOffer = (offer) => {
     setEditingOffer(offer);
-    setDiscountProduct(offer.product || null);
+    const prodId = offer.product?._id || offer.product || "";
+    const catId = offer.category?._id || offer.category || "";
+    const prodObj = prodId ? products.find((p) => p._id === prodId) || offer.product : null;
+    setDiscountProduct(prodObj || null);
 
     // Format date for input type="date" (YYYY-MM-DD)
     let formattedDate = "";
     if (offer.expiry_date) {
       const date = new Date(offer.expiry_date);
-      formattedDate = date.toISOString().split('T')[0];
+      if (!Number.isNaN(date.getTime())) {
+        formattedDate = date.toISOString().split("T")[0];
+      }
     }
 
     setDiscountFormData({
       couponcode: offer.couponcode || "",
       discount_type: offer.discount_type || "percent",
-      discount_value: offer.discount_value || "",
-      min_order_amount: offer.min_order_amount || "",
+      discount_value: offer.discount_value !== undefined ? String(offer.discount_value) : "",
+      min_order_amount: offer.min_order_amount !== undefined ? String(offer.min_order_amount) : "0",
       expiry_date: formattedDate,
-      usage_limit: offer.usage_limit || "",
-      category: offer.category?._id || offer.category || "",
-      product: offer.product?._id || offer.product || ""
+      usage_limit: offer.usage_limit !== undefined ? String(offer.usage_limit) : "1",
+      per_user_limit: offer.per_user_limit !== undefined ? String(offer.per_user_limit) : "1",
+      applyTo: prodId ? "product" : catId ? "category" : "all",
+      category: prodId ? "" : catId,
+      product: prodId,
+      isActive: offer.isActive !== false,
     });
     setIsDiscountModalOpen(true);
   };
@@ -1536,12 +1722,13 @@ export default function ProductManagement() {
           isClosable: true,
         });
       } else if (deleteType === "offer") {
-        await deleteOffer(itemToDelete._id);
+        const delRes = await deleteOffer(itemToDelete._id);
         toast({
-          title: "Offer Deleted",
-          description: `"${itemToDelete.name}" has been deleted successfully.`,
-          status: "success",
-          duration: 3000,
+          title: delRes?.deactivated ? "Coupon Deactivated" : "Offer Deleted",
+          description:
+            delRes?.message || `"${itemToDelete.name}" has been deleted successfully.`,
+          status: delRes?.deactivated ? "info" : "success",
+          duration: 4000,
           isClosable: true,
         });
       }
@@ -1626,6 +1813,32 @@ export default function ProductManagement() {
       });
     }
 
+    const measureFields = [
+      ["shippingWeightKg", "weightKg", "Shipping Weight (kg)"],
+      ["shippingLengthCm", "lengthCm", "Package Length (cm)"],
+      ["shippingBreadthCm", "breadthCm", "Package Breadth (cm)"],
+      ["shippingHeightCm", "heightCm", "Package Height (cm)"],
+    ];
+    const shippingPayload = {};
+    for (const [stateKey, apiKey, label] of measureFields) {
+      const rawVal = newProduct[stateKey];
+      if (rawVal !== undefined && rawVal !== null && String(rawVal).trim() !== "") {
+        const parsed = Number(rawVal);
+        if (!Number.isFinite(parsed) || parsed <= 0) {
+          return toast({
+            title: "Invalid Shipping Dimension",
+            description: `${label} must be greater than 0.`,
+            status: "error",
+            duration: 3000,
+            isClosable: true,
+          });
+        }
+        shippingPayload[apiKey] = parsed;
+      } else {
+        shippingPayload[apiKey] = null;
+      }
+    }
+
     try {
       setIsSubmitting(true);
 
@@ -1635,6 +1848,8 @@ export default function ProductManagement() {
         name: newProduct.name.trim(),
         description: newProduct.description?.trim() || "",
         category: selectedCategory._id,
+        taxRuleId: newProduct.taxRuleId ? newProduct.taxRuleId : null,
+        shipping: shippingPayload,
         status: newProduct.status || "Available", // Product status validation
         images: newProduct.images?.filter(img => img.url && !String(img.url).startsWith('blob:')).map(img => img.url) || [],
         variants: variants.map(variant => {
@@ -1708,7 +1923,7 @@ export default function ProductManagement() {
       }
 
       await fetchData();
-      handleBack();
+      handleBack("products");
     } catch (err) {
       console.error("Product submission error:", err);
 
@@ -1798,6 +2013,11 @@ export default function ProductManagement() {
       name: product.name || '',
       description: product.description || '',
       images: productImages,
+      taxRuleId: product.taxRuleId || product.taxRule?._id || '',
+      shippingWeightKg: product.shipping?.weightKg ?? '',
+      shippingLengthCm: product.shipping?.lengthCm ?? '',
+      shippingBreadthCm: product.shipping?.breadthCm ?? '',
+      shippingHeightCm: product.shipping?.heightCm ?? '',
       status: product.status || "Available", // Product status
     });
     setActiveVariantIndex(0);
@@ -2037,9 +2257,7 @@ export default function ProductManagement() {
                     Reset
                   </Button>
                   <Button
-                    bg={customColor}
-                    _hover={{ bg: customHoverColor }}
-                    color="white"
+                    variant="primary"
                     onClick={currentView === "addCategory" ? handleSubmitCategory : handleUpdateCategory}
                     isLoading={isSubmitting}
                     size="sm"
@@ -2126,6 +2344,182 @@ export default function ProductManagement() {
                       </FormControl>
                     </Grid>
 
+                    {/* Tax Classification Section */}
+                    {(() => {
+                      const selectedRuleObj =
+                        taxRules.find((r) => String(r._id) === String(newProduct.taxRuleId)) ||
+                        (selectedProduct?.taxRule &&
+                        String(selectedProduct.taxRule._id) === String(newProduct.taxRuleId)
+                          ? selectedProduct.taxRule
+                          : null);
+                      const selectableRules = taxRules.filter(
+                        (r) => r.isActive || String(r._id) === String(newProduct.taxRuleId)
+                      );
+                      return (
+                        <Box
+                          mb={4}
+                          p={3.5}
+                          borderRadius="md"
+                          border="1px solid"
+                          borderColor={`${customColor}30`}
+                          bg="rgba(245, 240, 255, 0.35)"
+                        >
+                          <Grid templateColumns={{ base: "1fr", md: "1fr 1fr" }} gap={4} alignItems="end">
+                            <FormControl>
+                              <FormLabel color="gray.700" fontSize="sm">
+                                Tax Classification (Tax Rule)
+                              </FormLabel>
+                              <Select
+                                value={newProduct.taxRuleId || ""}
+                                onChange={(e) =>
+                                  setNewProduct({ ...newProduct, taxRuleId: e.target.value })
+                                }
+                                borderColor={`${customColor}50`}
+                                _hover={{ borderColor: customColor }}
+                                _focus={{ borderColor: customColor, boxShadow: `0 0 0 1px ${customColor}` }}
+                                bg="white"
+                                size="sm"
+                              >
+                                <option value="">Default Tax Rule (Use Store Default)</option>
+                                {selectableRules.map((rule) => (
+                                  <option key={rule._id} value={rule._id}>
+                                    {rule.name} - {Number(rule.rate || 0)}%
+                                    {!rule.isActive ? " (Inactive)" : ""}
+                                  </option>
+                                ))}
+                              </Select>
+                            </FormControl>
+
+                            <Box bg="white" p={2.5} borderRadius="md" border="1px solid" borderColor="gray.200">
+                              {selectedRuleObj ? (
+                                <Flex justify="space-between" align="center" flexWrap="wrap" gap={2}>
+                                  <Box>
+                                    <Text fontSize="xs" fontWeight="700" color="#1e1b3a">
+                                      {selectedRuleObj.name}
+                                    </Text>
+                                    <Text fontSize="2xs" color="gray.500">
+                                      HSN: {selectedRuleObj.hsnCode || "—"} • Code: {selectedRuleObj.code}
+                                    </Text>
+                                  </Box>
+                                  <Badge colorScheme={selectedRuleObj.isActive === false ? "orange" : "purple"} fontSize="xs">
+                                    Rate: {Number(selectedRuleObj.rate || 0)}%
+                                  </Badge>
+                                </Flex>
+                              ) : (
+                                <Text fontSize="xs" color="gray.600">
+                                  <strong>Default Tax Rule:</strong> Store Default Tax Rule will be used for this product.
+                                </Text>
+                              )}
+                            </Box>
+                          </Grid>
+                        </Box>
+                      );
+                    })()}
+
+                    {/* Product Shipping Weight & Dimensions */}
+                    <Box
+                      mb={4}
+                      p={3.5}
+                      borderRadius="md"
+                      border="1px solid"
+                      borderColor={
+                        !(Number(newProduct.shippingWeightKg) > 0)
+                          ? "orange.300"
+                          : `${customColor}30`
+                      }
+                      bg={
+                        !(Number(newProduct.shippingWeightKg) > 0)
+                          ? "orange.50"
+                          : "rgba(245, 240, 255, 0.35)"
+                      }
+                    >
+                      <Flex justify="space-between" align="center" mb={2.5} flexWrap="wrap" gap={2}>
+                        <Box>
+                          <Text fontSize="sm" fontWeight="600" color="gray.700">
+                            Shipping Weight &amp; Package Dimensions
+                          </Text>
+                          <Text fontSize="2xs" color="gray.600">
+                            Used for live Shiprocket freight rates during customer checkout.
+                          </Text>
+                        </Box>
+                        {!(Number(newProduct.shippingWeightKg) > 0) && (
+                          <Badge colorScheme="orange" fontSize="2xs">
+                            Weight missing (store default fallback used if configured)
+                          </Badge>
+                        )}
+                      </Flex>
+                      <SimpleGrid columns={{ base: 2, md: 4 }} spacing={3}>
+                        <FormControl>
+                          <FormLabel fontSize="xs" color="gray.700">
+                            Shipping Weight (kg)
+                          </FormLabel>
+                          <Input
+                            type="number"
+                            step="0.01"
+                            min={0.01}
+                            size="sm"
+                            bg="white"
+                            placeholder="e.g. 0.5"
+                            value={newProduct.shippingWeightKg ?? ""}
+                            onChange={(e) =>
+                              setNewProduct({ ...newProduct, shippingWeightKg: e.target.value })
+                            }
+                          />
+                        </FormControl>
+                        <FormControl>
+                          <FormLabel fontSize="xs" color="gray.700">
+                            Length (cm)
+                          </FormLabel>
+                          <Input
+                            type="number"
+                            step="0.5"
+                            min={0.5}
+                            size="sm"
+                            bg="white"
+                            placeholder="e.g. 30"
+                            value={newProduct.shippingLengthCm ?? ""}
+                            onChange={(e) =>
+                              setNewProduct({ ...newProduct, shippingLengthCm: e.target.value })
+                            }
+                          />
+                        </FormControl>
+                        <FormControl>
+                          <FormLabel fontSize="xs" color="gray.700">
+                            Breadth (cm)
+                          </FormLabel>
+                          <Input
+                            type="number"
+                            step="0.5"
+                            min={0.5}
+                            size="sm"
+                            bg="white"
+                            placeholder="e.g. 25"
+                            value={newProduct.shippingBreadthCm ?? ""}
+                            onChange={(e) =>
+                              setNewProduct({ ...newProduct, shippingBreadthCm: e.target.value })
+                            }
+                          />
+                        </FormControl>
+                        <FormControl>
+                          <FormLabel fontSize="xs" color="gray.700">
+                            Height (cm)
+                          </FormLabel>
+                          <Input
+                            type="number"
+                            step="0.5"
+                            min={0.5}
+                            size="sm"
+                            bg="white"
+                            placeholder="e.g. 5"
+                            value={newProduct.shippingHeightCm ?? ""}
+                            onChange={(e) =>
+                              setNewProduct({ ...newProduct, shippingHeightCm: e.target.value })
+                            }
+                          />
+                        </FormControl>
+                      </SimpleGrid>
+                    </Box>
+
                     {/* Variants Section */}
                     <Box mb="20px">
                       <Flex justify="space-between" align="center" mb={3}>
@@ -2137,11 +2531,9 @@ export default function ProductManagement() {
                         </Box>
                         <Button
                           size="sm"
+                          variant="primary"
                           leftIcon={<FaPlus />}
                           onClick={handleAddVariant}
-                          bg={customColor}
-                          _hover={{ bg: customHoverColor }}
-                          color="white"
                         >
                           Add Variant
                         </Button>
@@ -2516,9 +2908,7 @@ export default function ProductManagement() {
           Reset
         </Button>
         <Button
-          bg={customColor}
-          _hover={{ bg: customHoverColor }}
-          color="white"
+          variant="primary"
           onClick={handleSubmitProduct}
           isLoading={isSubmitting}
           isDisabled={
@@ -2552,10 +2942,17 @@ export default function ProductManagement() {
       {/* Statistics / View Switcher Cards */}
       <Box>
         <Grid
-          templateColumns={{ base: "1fr", sm: "repeat(2, 1fr)", md: "repeat(3, 1fr)", xl: "repeat(5, 1fr)" }}
+          templateColumns={{
+            base: "1fr",
+            sm: "repeat(2, 1fr)",
+            md: canAccessProducts && canAccessCoupons ? "repeat(3, 1fr)" : undefined,
+            xl: canAccessProducts && canAccessCoupons ? "repeat(5, 1fr)" : canAccessProducts ? "repeat(4, 1fr)" : "repeat(1, minmax(240px, 320px))",
+          }}
           gap="16px"
         >
-          {/* All Categories Card */}
+          {canAccessProducts && (
+            <>
+              {/* All Categories Card */}
           <Card
             minH="78px"
             cursor="pointer"
@@ -2700,8 +3097,11 @@ export default function ProductManagement() {
               </Flex>
             </CardBody>
           </Card>
+            </>
+          )}
 
           {/* Active Offers Card */}
+          {canAccessCoupons && (
           <Card
             minH="78px"
             cursor="pointer"
@@ -2717,8 +3117,19 @@ export default function ProductManagement() {
                     Active Offers
                   </StatLabel>
                   <StatNumber fontSize="20px" fontWeight="700" color={textColor}>
-                    {isLoadingOffers ? <Spinner size="xs" color={customColor} /> : offers.length}
+                    {isLoadingOffers ? (
+                      <Spinner size="xs" color={customColor} />
+                    ) : (
+                      offers.filter(
+                        (o) =>
+                          o.isActive !== false &&
+                          (!o.expiry_date || new Date(o.expiry_date) > new Date())
+                      ).length
+                    )}
                   </StatNumber>
+                  <Text fontSize="11px" color="#6b6890" mt={0.5}>
+                    {offers.length} total coupons
+                  </Text>
                 </Stat>
                 <IconBox
                   as="div"
@@ -2734,6 +3145,7 @@ export default function ProductManagement() {
               </Flex>
             </CardBody>
           </Card>
+          )}
         </Grid>
       </Box>
 
@@ -2790,12 +3202,14 @@ export default function ProductManagement() {
                 </Flex>
               )}
 
-              {(currentView === "categories" || currentView === "products") && (
+              {(currentView === "categories" || currentView === "products" || currentView === "offers") && (
                 <Button
                   variant="primary"
                   onClick={() => {
                     if (currentView === "categories") {
                       setCurrentView("addCategory");
+                    } else if (currentView === "offers") {
+                      handleOpenCreateCouponModal();
                     } else {
                       setSelectedCategory(null);
                       setSelectedProduct(null);
@@ -2816,7 +3230,11 @@ export default function ProductManagement() {
                   size="sm"
                   order={{ base: 2, md: 3 }}
                 >
-                  {currentView === "categories" ? "Add Category" : "Add Product"}
+                  {currentView === "categories"
+                    ? "Add Category"
+                    : currentView === "offers"
+                      ? "Create Coupon"
+                      : "Add Product"}
                 </Button>
               )}
             </Flex>
@@ -3003,79 +3421,150 @@ export default function ProductManagement() {
                 {currentView === "offers" && (
                   <>
                     <Box overflowX="auto" w="100%">
-                      <Table variant="simple" size={{ base: "sm", md: "md" }} bg="transparent" minW="860px">
+                      <Table variant="simple" size={{ base: "sm", md: "md" }} bg="transparent" minW="940px">
                         <Thead>
                           <Tr>
                             <Th>Code</Th>
                             <Th>Discount</Th>
-                            <Th>Min Order</Th>
-                            <Th>Type / Scoped</Th>
-                            <Th>Usage / Limit</Th>
+                            <Th>Minimum Order</Th>
+                            <Th>Usage</Th>
                             <Th>Expiry</Th>
+                            <Th>Scope</Th>
+                            <Th>Status</Th>
                             <Th>Actions</Th>
                           </Tr>
                         </Thead>
                         <Tbody>
                           {currentOffers.length > 0 ? (
-                            currentOffers.map((off, idx) => (
-                              <Tr key={off._id || idx}>
-                                <Td fontWeight="bold" color={customColor}>{off.couponcode}</Td>
-                                <Td>
-                                  <Badge bg="#dcfce7" color="#166534">
-                                    {off.discount_type === "percent" ? `${off.discount_value}%` : `₹${off.discount_value}`}
-                                  </Badge>
-                                </Td>
-                                <Td>₹{off.min_order_amount || 0}</Td>
-                                <Td>
-                                  <VStack align="start" spacing={0}>
-                                    <Text fontSize="xs" color="#6b6890">{off.product ? "Product" : off.category ? "Category" : "Global"}</Text>
-                                    <Text fontSize="sm" isTruncated maxW="150px" color="#1e1b3a">
-                                      {off.product?.name || (typeof off.product === 'string' ? off.product : '') ||
-                                        off.category?.name || (typeof off.category === 'string' ? off.category : '') ||
-                                        "All Products"}
+                            currentOffers.map((off, idx) => {
+                              const isExpired =
+                                off.expiry_date && new Date(off.expiry_date) <= new Date();
+                              const isInactive = off.isActive === false;
+                              const totalUsed = Number(off.used_count || 0);
+                              const totalLimit = Number(off.usage_limit ?? 0);
+                              const reserved = Number(off.reserved_count || 0);
+                              const available =
+                                off.available_count !== undefined
+                                  ? Number(off.available_count)
+                                  : Math.max(0, totalLimit - totalUsed - reserved);
+                              const isExhausted = totalUsed + reserved >= totalLimit;
+
+                              const statusBadge = isInactive
+                                ? { label: "Inactive", bg: "#f1f5f9", color: "#475569" }
+                                : isExpired
+                                  ? { label: "Expired", bg: "#fee2e2", color: "#b91c1c" }
+                                  : isExhausted
+                                    ? { label: "Exhausted", bg: "#ffedd5", color: "#c2410c" }
+                                    : { label: "Active", bg: "#dcfce7", color: "#15803d" };
+
+                              return (
+                                <Tr key={off._id || idx}>
+                                  <Td fontWeight="bold" color={customColor}>
+                                    {off.couponcode}
+                                  </Td>
+                                  <Td>
+                                    <Badge bg="#dcfce7" color="#166534">
+                                      {off.discount_type === "percent"
+                                        ? `${off.discount_value}%`
+                                        : `₹${off.discount_value}`}
+                                    </Badge>
+                                  </Td>
+                                  <Td>₹{Number(off.min_order_amount || 0).toLocaleString("en-IN")}</Td>
+                                  <Td>
+                                    <VStack align="start" spacing={0}>
+                                      <Text fontSize="sm" fontWeight="600" color="#1e1b3a">
+                                        {totalUsed} / {totalLimit}
+                                        {reserved > 0 ? ` (${reserved} reserved)` : ""}
+                                      </Text>
+                                      <Text fontSize="11px" color="#6b6890">
+                                        Avail: {available} · Max {off.per_user_limit || 1} / customer
+                                      </Text>
+                                    </VStack>
+                                  </Td>
+                                  <Td>
+                                    <Text color={isExpired ? "red.500" : "#1e1b3a"}>
+                                      {new Date(off.expiry_date).toLocaleDateString()}
                                     </Text>
-                                  </VStack>
-                                </Td>
-                                <Td>{off.used_count || 0} / {off.usage_limit || "∞"}</Td>
-                                <Td>
-                                  <Text color={new Date(off.expiry_date) < new Date() ? "red.500" : "#1e1b3a"}>
-                                    {new Date(off.expiry_date).toLocaleDateString()}
-                                  </Text>
-                                </Td>
-                                <Td>
-                                  <Flex gap={2}>
-                                    <IconButton
-                                      aria-label="Edit offer"
-                                      icon={<FaEdit />}
-                                      variant="outline"
-                                      size="sm"
-                                      onClick={() => handleEditOffer(off)}
-                                    />
-                                    <IconButton
-                                      aria-label="View offer"
-                                      icon={<FaEye />}
-                                      variant="outline"
-                                      size="sm"
-                                      onClick={() => handleViewOffer(off)}
-                                    />
-                                    <IconButton
-                                      aria-label="Delete offer"
-                                      icon={<FaTrash />}
-                                      bg="rgba(255,255,255,0.8)"
-                                      color="red.500"
-                                      border="1px"
-                                      borderColor="red.300"
-                                      _hover={{ bg: "red.500", color: "white", borderColor: "red.500" }}
-                                      size="sm"
-                                      onClick={() => handleDeleteOffer(off)}
-                                    />
-                                  </Flex>
-                                </Td>
-                              </Tr>
-                            ))
+                                  </Td>
+                                  <Td>
+                                    <VStack align="start" spacing={0}>
+                                      <Text fontSize="xs" color="#6b6890">
+                                        {off.product ? "Product" : off.category ? "Category" : "Store Wide"}
+                                      </Text>
+                                      <Text fontSize="sm" isTruncated maxW="150px" color="#1e1b3a">
+                                        {off.product?.name ||
+                                          (typeof off.product === "string" ? off.product : "") ||
+                                          off.category?.name ||
+                                          (typeof off.category === "string" ? off.category : "") ||
+                                          "All Products"}
+                                      </Text>
+                                    </VStack>
+                                  </Td>
+                                  <Td>
+                                    <Badge
+                                      bg={statusBadge.bg}
+                                      color={statusBadge.color}
+                                      borderRadius="full"
+                                      px={3}
+                                      py={1}
+                                      fontSize="xs"
+                                      fontWeight="700"
+                                    >
+                                      {statusBadge.label}
+                                    </Badge>
+                                  </Td>
+                                  <Td>
+                                    <Flex gap={2}>
+                                      <Tooltip label="Edit Coupon">
+                                        <IconButton
+                                          aria-label="Edit offer"
+                                          icon={<FaEdit />}
+                                          variant="outline"
+                                          size="sm"
+                                          onClick={() => handleEditOffer(off)}
+                                        />
+                                      </Tooltip>
+                                      <Tooltip label={isInactive ? "Activate Coupon" : "Deactivate Coupon"}>
+                                        <IconButton
+                                          aria-label={isInactive ? "Activate offer" : "Deactivate offer"}
+                                          icon={<FaPowerOff />}
+                                          variant="outline"
+                                          color={isInactive ? "green.600" : "orange.500"}
+                                          borderColor={isInactive ? "green.300" : "orange.300"}
+                                          size="sm"
+                                          onClick={() => handleToggleOfferStatus(off)}
+                                        />
+                                      </Tooltip>
+                                      <Tooltip label="View Details">
+                                        <IconButton
+                                          aria-label="View offer"
+                                          icon={<FaEye />}
+                                          variant="outline"
+                                          size="sm"
+                                          onClick={() => handleViewOffer(off)}
+                                        />
+                                      </Tooltip>
+                                      <Tooltip label="Delete Coupon">
+                                        <IconButton
+                                          aria-label="Delete offer"
+                                          icon={<FaTrash />}
+                                          bg="rgba(255,255,255,0.8)"
+                                          color="red.500"
+                                          border="1px"
+                                          borderColor="red.300"
+                                          _hover={{ bg: "red.500", color: "white", borderColor: "red.500" }}
+                                          size="sm"
+                                          onClick={() => handleDeleteOffer(off)}
+                                        />
+                                      </Tooltip>
+                                    </Flex>
+                                  </Td>
+                                </Tr>
+                              );
+                            })
                           ) : (
                             <Tr _hover={{ bg: "transparent" }}>
-                              <Td colSpan={7} textAlign="center" py="28px" color="#6b6890">
+                              <Td colSpan={8} textAlign="center" py="28px" color="#6b6890">
                                 No offers found.
                               </Td>
                             </Tr>
@@ -3548,6 +4037,15 @@ export default function ProductManagement() {
                           {selectedProduct.status || "Available"}
                         </Badge>
                       </Box>
+
+                      <Box gridColumn="span 2">
+                        <Text fontSize="xs" color="gray.500">Tax Rule</Text>
+                        <Text fontSize="sm" fontWeight="medium">
+                          {selectedProduct.taxRule
+                            ? `${selectedProduct.taxRule.name} (${Number(selectedProduct.taxRule.rate || 0)}%${selectedProduct.taxRule.hsnCode ? ` • HSN ${selectedProduct.taxRule.hsnCode}` : ""})`
+                            : "Default Tax Rule"}
+                        </Text>
+                      </Box>
                     </SimpleGrid>
                   </Box>
                 </Flex>
@@ -3755,64 +4253,87 @@ export default function ProductManagement() {
         </ModalContent>
       </Modal>
 
-      {/* Discount/Offer Creation Modal */}
-      <Modal isOpen={isDiscountModalOpen} onClose={() => { setIsDiscountModalOpen(false); setEditingOffer(null); }} size="md">
+      {/* Discount/Offer Creation & Editing Modal */}
+      <Modal isOpen={isDiscountModalOpen} onClose={() => { setIsDiscountModalOpen(false); setEditingOffer(null); }} size="lg" scrollBehavior="inside">
         <ModalOverlay />
-        <ModalContent>
-          <ModalHeader color="gray.700">
+        <ModalContent borderRadius="20px">
+          <ModalHeader color={textColor}>
             <Flex align="center" gap={2}>
-              <Icon as={FaPercentage} color="green.500" />
-              {editingOffer ? "Update Offer" : (discountProduct ? "Apply Discount to Product" : "Apply Discount to Category")}
+              <Icon as={FaPercentage} color={customColor} />
+              {editingOffer ? "Edit Coupon" : "Create Coupon"}
             </Flex>
           </ModalHeader>
           <ModalCloseButton />
           <ModalBody>
-            <Box mb={4} p={3} bg="green.50" borderRadius="md" border="1px" borderColor="green.200">
-              <Text fontSize="sm" fontWeight="bold" color="green.700">
-                {discountProduct ? `Product: ${discountProduct.name}` :
-                  discountFormData.category ? `Category: ${categories.find(c => c._id === discountFormData.category)?.name}` :
-                    "Offer Details"}
+            <Box mb={4} p={3} bg="#f5f0ff" borderRadius="12px" border="1px" borderColor="rgba(124, 58, 237, 0.18)">
+              <Text fontSize="sm" fontWeight="bold" color="#5b21b6">
+                {discountFormData.applyTo === "product"
+                  ? `Product: ${products.find((p) => p._id === discountFormData.product)?.name || discountProduct?.name || "Select a product"}`
+                  : discountFormData.applyTo === "category"
+                    ? `Category: ${categories.find((c) => c._id === discountFormData.category)?.name || "Select a category"}`
+                    : "Store Wide — All Products"}
               </Text>
+              {editingOffer && (
+                <Text fontSize="xs" color="#6b6890" mt={1}>
+                  Used: {editingOffer.used_count || 0} / {editingOffer.usage_limit || 0} · Reserved:{" "}
+                  {editingOffer.reserved_count || 0} · Available:{" "}
+                  {editingOffer.available_count !== undefined
+                    ? editingOffer.available_count
+                    : Math.max(
+                        0,
+                        Number(editingOffer.usage_limit || 0) -
+                          Number(editingOffer.used_count || 0) -
+                          Number(editingOffer.reserved_count || 0)
+                      )}
+                </Text>
+              )}
             </Box>
 
             <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
               <FormControl isRequired>
-                <FormLabel fontSize="sm">Coupon Code</FormLabel>
+                <FormLabel fontSize="sm" fontWeight="600">Coupon Code</FormLabel>
                 <Input
                   size="sm"
-                  placeholder="e.g. SALE50"
+                  placeholder="e.g. AADVI10"
                   value={discountFormData.couponcode}
                   onChange={(e) => setDiscountFormData({ ...discountFormData, couponcode: e.target.value.toUpperCase() })}
                 />
               </FormControl>
 
               <FormControl isRequired>
-                <FormLabel fontSize="sm">Discount Type</FormLabel>
+                <FormLabel fontSize="sm" fontWeight="600">Discount Type</FormLabel>
                 <Select
                   size="sm"
                   value={discountFormData.discount_type}
                   onChange={(e) => setDiscountFormData({ ...discountFormData, discount_type: e.target.value })}
                 >
                   <option value="percent">Percentage (%)</option>
-                  <option value="fixed">Fixed Amount (₹)</option>
+                  <option value="flat">Flat Amount (₹)</option>
                 </Select>
               </FormControl>
 
               <FormControl isRequired>
-                <FormLabel fontSize="sm">Discount Value</FormLabel>
+                <FormLabel fontSize="sm" fontWeight="600">
+                  Discount Value {discountFormData.discount_type === "percent" ? "(%)" : "(₹)"}
+                </FormLabel>
                 <Input
                   type="number"
+                  min={0}
+                  max={discountFormData.discount_type === "percent" ? 100 : undefined}
+                  step="0.01"
                   size="sm"
-                  placeholder="20"
+                  placeholder="10"
                   value={discountFormData.discount_value}
                   onChange={(e) => setDiscountFormData({ ...discountFormData, discount_value: e.target.value })}
                 />
               </FormControl>
 
               <FormControl>
-                <FormLabel fontSize="sm">Min Order Amount</FormLabel>
+                <FormLabel fontSize="sm" fontWeight="600">Minimum Order Amount (₹)</FormLabel>
                 <Input
                   type="number"
+                  min={0}
+                  step="0.01"
                   size="sm"
                   placeholder="1000"
                   value={discountFormData.min_order_amount}
@@ -3821,7 +4342,7 @@ export default function ProductManagement() {
               </FormControl>
 
               <FormControl isRequired>
-                <FormLabel fontSize="sm">Expiry Date</FormLabel>
+                <FormLabel fontSize="sm" fontWeight="600">Expiry Date</FormLabel>
                 <Input
                   type="date"
                   size="sm"
@@ -3831,36 +4352,124 @@ export default function ProductManagement() {
               </FormControl>
 
               <FormControl>
-                <FormLabel fontSize="sm">Usage Limit</FormLabel>
+                <FormLabel fontSize="sm" fontWeight="600">Total Usage Limit</FormLabel>
                 <Input
                   type="number"
+                  min={0}
                   size="sm"
-                  placeholder="5"
+                  placeholder="100"
                   value={discountFormData.usage_limit}
                   onChange={(e) => setDiscountFormData({ ...discountFormData, usage_limit: e.target.value })}
                 />
               </FormControl>
+
+              <FormControl>
+                <FormLabel fontSize="sm" fontWeight="600">Per Customer Limit</FormLabel>
+                <Input
+                  type="number"
+                  min={1}
+                  size="sm"
+                  placeholder="1"
+                  value={discountFormData.per_user_limit}
+                  onChange={(e) => setDiscountFormData({ ...discountFormData, per_user_limit: e.target.value })}
+                />
+              </FormControl>
+
+              <FormControl>
+                <FormLabel fontSize="sm" fontWeight="600">Status</FormLabel>
+                <Select
+                  size="sm"
+                  value={discountFormData.isActive ? "active" : "inactive"}
+                  onChange={(e) =>
+                    setDiscountFormData({ ...discountFormData, isActive: e.target.value === "active" })
+                  }
+                >
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                </Select>
+              </FormControl>
+
+              <FormControl>
+                <FormLabel fontSize="sm" fontWeight="600">Apply To</FormLabel>
+                <Select
+                  size="sm"
+                  value={discountFormData.applyTo}
+                  onChange={(e) => {
+                    const nextScope = e.target.value;
+                    setDiscountProduct(null);
+                    setDiscountFormData((prev) => ({
+                      ...prev,
+                      applyTo: nextScope,
+                      category: nextScope === "category" ? prev.category : "",
+                      product: nextScope === "product" ? prev.product : "",
+                    }));
+                  }}
+                >
+                  <option value="all">All Products</option>
+                  <option value="category">Specific Category</option>
+                  <option value="product">Specific Product</option>
+                </Select>
+              </FormControl>
+
+              {discountFormData.applyTo === "category" && (
+                <FormControl isRequired>
+                  <FormLabel fontSize="sm" fontWeight="600">Category</FormLabel>
+                  <Select
+                    size="sm"
+                    placeholder="Select category"
+                    value={discountFormData.category}
+                    onChange={(e) =>
+                      setDiscountFormData({ ...discountFormData, category: e.target.value, product: "" })
+                    }
+                  >
+                    {categories.map((cat) => (
+                      <option key={cat._id} value={cat._id}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </Select>
+                </FormControl>
+              )}
+
+              {discountFormData.applyTo === "product" && (
+                <FormControl isRequired>
+                  <FormLabel fontSize="sm" fontWeight="600">Product</FormLabel>
+                  <Select
+                    size="sm"
+                    placeholder="Select product"
+                    value={discountFormData.product}
+                    onChange={(e) => {
+                      const prod = products.find((p) => p._id === e.target.value) || null;
+                      setDiscountProduct(prod);
+                      setDiscountFormData({ ...discountFormData, product: e.target.value, category: "" });
+                    }}
+                  >
+                    {products.map((prod) => (
+                      <option key={prod._id} value={prod._id}>
+                        {prod.name}
+                      </option>
+                    ))}
+                  </Select>
+                </FormControl>
+              )}
             </SimpleGrid>
           </ModalBody>
-          <ModalFooter>
+          <ModalFooter gap={2}>
             <Button
               variant="outline"
-              mr={3}
               onClick={() => setIsDiscountModalOpen(false)}
               size="sm"
             >
               Cancel
             </Button>
             <Button
-              bg="green.500"
-              _hover={{ bg: "green.600" }}
-              color="white"
+              variant="primary"
               onClick={handleApplyDiscount}
               isLoading={isSubmitting}
-              loadingText={editingOffer ? "Updating..." : "Applying..."}
+              loadingText={editingOffer ? "Saving..." : "Saving..."}
               size="sm"
             >
-              {editingOffer ? "Update Offer" : "Apply Offer"}
+              {editingOffer ? "Save Coupon" : "Save Coupon"}
             </Button>
           </ModalFooter>
         </ModalContent>
@@ -3890,10 +4499,20 @@ export default function ProductManagement() {
                     <Box textAlign={{ base: "left", sm: "right" }}>
                       <Text fontWeight="bold" color="purple.700" fontSize="xs" textTransform="uppercase">Status</Text>
                       <Badge
-                        colorScheme={new Date(viewOffer.expiry_date) < new Date() ? "red" : "green"}
+                        colorScheme={
+                          viewOffer.isActive === false
+                            ? "gray"
+                            : new Date(viewOffer.expiry_date) <= new Date()
+                              ? "red"
+                              : "green"
+                        }
                         fontSize="sm"
                       >
-                        {new Date(viewOffer.expiry_date) < new Date() ? "EXPIRED" : "ACTIVE"}
+                        {viewOffer.isActive === false
+                          ? "INACTIVE"
+                          : new Date(viewOffer.expiry_date) <= new Date()
+                            ? "EXPIRED"
+                            : "ACTIVE"}
                       </Badge>
                     </Box>
                   </SimpleGrid>
@@ -4051,12 +4670,25 @@ export default function ProductManagement() {
                     <Text fontWeight="bold" fontSize="md">{new Date(viewOffer.expiry_date).toLocaleDateString()}</Text>
                   </Box>
                   <Box>
-                    <Text fontWeight="bold" color="gray.600" fontSize="xs" textTransform="uppercase">Usage Count</Text>
-                    <Text fontWeight="bold" fontSize="md">{viewOffer.used_count || 0} times used</Text>
+                    <Text fontWeight="bold" color="gray.600" fontSize="xs" textTransform="uppercase">Usage &amp; Reservations</Text>
+                    <Text fontWeight="bold" fontSize="md">
+                      {viewOffer.used_count || 0} used · {viewOffer.reserved_count || 0} reserved
+                    </Text>
                   </Box>
                   <Box textAlign={{ base: "left", sm: "right" }}>
-                    <Text fontWeight="bold" color="gray.600" fontSize="xs" textTransform="uppercase">Limit</Text>
-                    <Text fontWeight="bold" fontSize="md">{viewOffer.usage_limit || "Unlimited"}</Text>
+                    <Text fontWeight="bold" color="gray.600" fontSize="xs" textTransform="uppercase">Limit / Available</Text>
+                    <Text fontWeight="bold" fontSize="md">
+                      {viewOffer.usage_limit ?? 0} total (
+                      {viewOffer.available_count !== undefined
+                        ? viewOffer.available_count
+                        : Math.max(
+                            0,
+                            Number(viewOffer.usage_limit || 0) -
+                              Number(viewOffer.used_count || 0) -
+                              Number(viewOffer.reserved_count || 0)
+                          )}{" "}
+                      avail)
+                    </Text>
                   </Box>
                 </SimpleGrid>
               </VStack>

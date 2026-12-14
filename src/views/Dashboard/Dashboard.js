@@ -20,9 +20,19 @@ import {
   Tr,
   Th,
   Td,
+  Modal,
+  ModalOverlay,
+  ModalContent,
+  ModalHeader,
+  ModalBody,
+  ModalFooter,
+  ModalCloseButton,
+  Image,
+  Divider,
   useBreakpointValue,
 } from '@chakra-ui/react';
-import { FiShoppingCart, FiDollarSign, FiMapPin, FiPackage, FiRefreshCw } from 'react-icons/fi';
+import { FiShoppingCart, FiMapPin, FiPackage, FiRefreshCw, FiEye } from 'react-icons/fi';
+import { MdCurrencyRupee } from 'react-icons/md';
 import ReactApexChart from 'react-apexcharts';
 
 // Import your order data function
@@ -462,7 +472,8 @@ const processOrdersData = (orders, categories = []) => {
         address: displayAddress,
         amount: orderAmount,
         status: order.status,
-        district: district
+        district: district,
+        rawOrder: order,
       });
     }
   });
@@ -633,9 +644,32 @@ const ModernCityMap = ({ districts, onDistrictHover, hoveredDistrict, loading })
   );
 };
 
+// Extract ordered items list from either a summary row or a full order object
+const extractItemsFromOrder = (orderObj) => {
+  if (!orderObj) return [];
+  const source = orderObj.rawOrder || orderObj;
+  const candidateArrays = [
+    source.orderItems,
+    source.items,
+    source.products,
+    source.orderProducts,
+    orderObj.orderItems,
+    orderObj.items,
+    orderObj.products,
+  ];
+  for (const arr of candidateArrays) {
+    if (Array.isArray(arr) && arr.length > 0) return arr;
+  }
+  return [];
+};
+
 // Recent Orders Component
 const RecentOrders = ({ orders, loading }) => {
   const accent = '#7c3aed';
+  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [resolvedOrder, setResolvedOrder] = useState(null);
+  const [modalLoading, setModalLoading] = useState(false);
+  const ordersCacheRef = useRef(null);
 
   const getStatusBadgeProps = (status) => {
     switch (status?.toLowerCase()) {
@@ -658,6 +692,58 @@ const RecentOrders = ({ orders, loading }) => {
     return address.substring(0, maxLength) + '...';
   };
 
+  const handleViewProductDetails = async (order) => {
+    setSelectedOrder(order);
+    const existingItems = extractItemsFromOrder(order);
+    if (existingItems.length > 0 || order.rawOrder) {
+      setResolvedOrder(order.rawOrder || order);
+      setModalLoading(false);
+      return;
+    }
+
+    setResolvedOrder(order);
+    setModalLoading(true);
+    try {
+      let fullOrders = ordersCacheRef.current;
+      if (!Array.isArray(fullOrders)) {
+        const res = await getAllOrders({ limit: 500 });
+        if (Array.isArray(res)) fullOrders = res;
+        else if (Array.isArray(res?.orders)) fullOrders = res.orders;
+        else if (Array.isArray(res?.data)) fullOrders = res.data;
+        else fullOrders = Object.values(res || {}).find((v) => Array.isArray(v)) || [];
+        ordersCacheRef.current = fullOrders;
+      }
+
+      const targetId = String(order._id || order.id || '');
+      const matched = fullOrders.find(
+        (o) => String(o._id || o.id || '') === targetId
+      );
+      if (matched) {
+        setResolvedOrder(matched);
+      }
+    } catch (err) {
+      console.error('Failed to load order product details:', err);
+    } finally {
+      setModalLoading(false);
+    }
+  };
+
+  const handleCloseModal = () => {
+    setSelectedOrder(null);
+    setResolvedOrder(null);
+    setModalLoading(false);
+  };
+
+  const modalOrder = resolvedOrder || selectedOrder;
+  const modalItems = extractItemsFromOrder(modalOrder);
+  const modalStatusStyle = getStatusBadgeProps(modalOrder?.status || selectedOrder?.status);
+  const modalTotal =
+    modalOrder?.total_amount ??
+    modalOrder?.totalAmount ??
+    modalOrder?.price ??
+    selectedOrder?.amount ??
+    0;
+
   if (loading) {
     return (
       <Flex justify="center" align="center" py={8}>
@@ -667,55 +753,272 @@ const RecentOrders = ({ orders, loading }) => {
   }
 
   return (
-    <Box overflowX="auto">
-      <Table variant="simple" minW="560px">
-        <Thead>
-          <Tr>
-            <Th>Order</Th>
-            <Th>Address</Th>
-            <Th>District</Th>
-            <Th>Amount</Th>
-            <Th>Status</Th>
-          </Tr>
-        </Thead>
-        <Tbody>
-          {orders.length === 0 ? (
+    <>
+      <Box overflowX="auto">
+        <Table variant="simple" minW="640px">
+          <Thead>
             <Tr>
-              <Td colSpan={5} textAlign="center" color="#6b6890" py="28px">
-                No orders yet
-              </Td>
+              <Th>Order</Th>
+              <Th>Address</Th>
+              <Th>District</Th>
+              <Th>Amount</Th>
+              <Th>Status</Th>
+              <Th textAlign="right">Actions</Th>
             </Tr>
-          ) : (
-            orders.map((order) => {
-              const badgeStyle = getStatusBadgeProps(order.status);
-              return (
-                <Tr key={order.id}>
-                  <Td fontWeight="600" color="#1e1b3a" whiteSpace="nowrap">
-                    #{String(order.id || '').slice(-6) || '—'}
-                  </Td>
-                  <Td color="#6b6890" maxW="240px" isTruncated>
-                    {truncateAddress(order.address)}
-                  </Td>
-                  <Td whiteSpace="nowrap">
-                    <Badge bg="#f5f0ff" color="#5b21b6">
-                      {order.district || '—'}
-                    </Badge>
-                  </Td>
-                  <Td fontWeight="700" color="#1e1b3a" whiteSpace="nowrap">
-                    ₹{(order.amount || 0).toLocaleString()}
-                  </Td>
-                  <Td whiteSpace="nowrap">
-                    <Badge bg={badgeStyle.bg} color={badgeStyle.color} textTransform="capitalize">
-                      {order.status || '—'}
-                    </Badge>
-                  </Td>
-                </Tr>
-              );
-            })
-          )}
-        </Tbody>
-      </Table>
-    </Box>
+          </Thead>
+          <Tbody>
+            {orders.length === 0 ? (
+              <Tr>
+                <Td colSpan={6} textAlign="center" color="#6b6890" py="28px">
+                  No orders yet
+                </Td>
+              </Tr>
+            ) : (
+              orders.map((order) => {
+                const badgeStyle = getStatusBadgeProps(order.status);
+                return (
+                  <Tr key={order.id || order._id}>
+                    <Td fontWeight="600" color="#1e1b3a" whiteSpace="nowrap">
+                      #{String(order.id || order._id || '').slice(-6) || '—'}
+                    </Td>
+                    <Td color="#6b6890" maxW="240px" isTruncated>
+                      {truncateAddress(order.address)}
+                    </Td>
+                    <Td whiteSpace="nowrap">
+                      <Badge bg="#f5f0ff" color="#5b21b6">
+                        {order.district || '—'}
+                      </Badge>
+                    </Td>
+                    <Td fontWeight="700" color="#1e1b3a" whiteSpace="nowrap">
+                      ₹{(order.amount || 0).toLocaleString()}
+                    </Td>
+                    <Td whiteSpace="nowrap">
+                      <Badge bg={badgeStyle.bg} color={badgeStyle.color} textTransform="capitalize">
+                        {order.status || '—'}
+                      </Badge>
+                    </Td>
+                    <Td textAlign="right" whiteSpace="nowrap">
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        leftIcon={<FiEye />}
+                        onClick={() => handleViewProductDetails(order)}
+                      >
+                        View
+                      </Button>
+                    </Td>
+                  </Tr>
+                );
+              })
+            )}
+          </Tbody>
+        </Table>
+      </Box>
+
+      {/* Order Product Details Modal */}
+      <Modal isOpen={Boolean(selectedOrder)} onClose={handleCloseModal} size="lg" scrollBehavior="inside" isCentered>
+        <ModalOverlay backdropFilter="blur(4px)" />
+        <ModalContent borderRadius="20px">
+          <ModalHeader borderBottom="1px solid rgba(124, 58, 237, 0.12)" pb={3}>
+            <Flex justify="space-between" align="center" pr={8} flexWrap="wrap" gap={2}>
+              <Box>
+                <Text fontSize="md" fontWeight="700" color="#1e1b3a">
+                  Order #{String(selectedOrder?.id || selectedOrder?._id || '').slice(-6) || '—'} — Product Details
+                </Text>
+                {(modalOrder?.createdAt || modalOrder?.orderDate) && (
+                  <Text fontSize="xs" color="#6b6890" fontWeight="500" mt={0.5}>
+                    {new Date(modalOrder.createdAt || modalOrder.orderDate).toLocaleString()}
+                  </Text>
+                )}
+              </Box>
+              {(modalOrder?.status || selectedOrder?.status) && (
+                <Badge bg={modalStatusStyle.bg} color={modalStatusStyle.color} textTransform="capitalize">
+                  {modalOrder?.status || selectedOrder?.status}
+                </Badge>
+              )}
+            </Flex>
+          </ModalHeader>
+          <ModalCloseButton />
+          <ModalBody py={5}>
+            {modalLoading ? (
+              <Flex justify="center" align="center" py={10} gap={3}>
+                <Spinner size="md" color={accent} />
+                <Text fontSize="sm" color="#6b6890">Loading product details...</Text>
+              </Flex>
+            ) : (
+              <VStack align="stretch" spacing={4}>
+                {/* Customer & Delivery Info */}
+                <Box
+                  p={3.5}
+                  borderRadius="14px"
+                  bg="#faf8ff"
+                  border="1px solid rgba(124, 58, 237, 0.12)"
+                >
+                  <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={2.5} fontSize="xs">
+                    {(modalOrder?.user?.email || modalOrder?.user?.name || modalOrder?.user?.firstName) && (
+                      <Box>
+                        <Text color="#8a86ad" fontWeight="700" textTransform="uppercase" fontSize="10px">
+                          Customer
+                        </Text>
+                        <Text color="#1e1b3a" fontWeight="600">
+                          {modalOrder.user?.name ||
+                            `${modalOrder.user?.firstName || ''} ${modalOrder.user?.lastName || ''}`.trim() ||
+                            modalOrder.user?.email}
+                        </Text>
+                      </Box>
+                    )}
+                    <Box>
+                      <Text color="#8a86ad" fontWeight="700" textTransform="uppercase" fontSize="10px">
+                        District
+                      </Text>
+                      <Text color="#1e1b3a" fontWeight="600">
+                        {selectedOrder?.district || modalOrder?.district || '—'}
+                      </Text>
+                    </Box>
+                    <Box gridColumn={{ sm: 'span 2' }}>
+                      <Text color="#8a86ad" fontWeight="700" textTransform="uppercase" fontSize="10px">
+                        Delivery Address
+                      </Text>
+                      <Text color="#6b6890" fontWeight="500">
+                        {selectedOrder?.address || '—'}
+                      </Text>
+                    </Box>
+                  </SimpleGrid>
+                </Box>
+
+                {/* Ordered Products */}
+                <Box>
+                  <Flex justify="space-between" align="center" mb={2.5}>
+                    <Text fontSize="xs" fontWeight="700" textTransform="uppercase" color="#8a86ad" letterSpacing="0.06em">
+                      Ordered Products ({modalItems.length})
+                    </Text>
+                  </Flex>
+
+                  {modalItems.length === 0 ? (
+                    <Box
+                      p={6}
+                      textAlign="center"
+                      borderRadius="14px"
+                      bg="rgba(245, 240, 255, 0.45)"
+                      border="1px dashed rgba(124, 58, 237, 0.25)"
+                    >
+                      <Text fontSize="sm" color="#6b6890">
+                        No product details available for this order.
+                      </Text>
+                    </Box>
+                  ) : (
+                    <VStack align="stretch" spacing={2.5}>
+                      {modalItems.map((item, idx) => {
+                        const itemName =
+                          item.name ||
+                          item.product?.name ||
+                          item.productId?.name ||
+                          item.productDetails?.name ||
+                          item.title ||
+                          'Order Item';
+                        const itemImg =
+                          item.image ||
+                          item.product?.images?.[0]?.url ||
+                          item.productId?.images?.[0]?.url ||
+                          (typeof item.product?.images?.[0] === 'string' ? item.product.images[0] : null);
+                        const itemQty = Number(item.qty ?? item.quantity ?? 1);
+                        const itemPrice = Number(item.price ?? item.unitPrice ?? 0);
+                        const itemColor = item.colorName || item.color || item.variant?.color;
+                        const itemSize = item.size || item.variant?.size;
+                        const itemSku = item.sku || item.variant?.sku;
+
+                        return (
+                          <Flex
+                            key={item._id || idx}
+                            justify="space-between"
+                            align="center"
+                            gap={3}
+                            p={3}
+                            borderRadius="14px"
+                            bg="rgba(255, 255, 255, 0.85)"
+                            border="1px solid rgba(124, 58, 237, 0.14)"
+                          >
+                            <HStack spacing={3} minW={0} flex="1">
+                              {itemImg ? (
+                                <Image
+                                  src={itemImg}
+                                  alt={itemName}
+                                  boxSize="52px"
+                                  objectFit="cover"
+                                  borderRadius="10px"
+                                  flexShrink={0}
+                                />
+                              ) : (
+                                <Flex
+                                  boxSize="52px"
+                                  align="center"
+                                  justify="center"
+                                  bg="#f5f0ff"
+                                  color="#7c3aed"
+                                  borderRadius="10px"
+                                  flexShrink={0}
+                                >
+                                  <FiPackage size={20} />
+                                </Flex>
+                              )}
+                              <Box minW={0}>
+                                <Text fontSize="sm" fontWeight="700" color="#1e1b3a" noOfLines={1}>
+                                  {itemName}
+                                </Text>
+                                <HStack spacing={1.5} mt={1} flexWrap="wrap">
+                                  {itemColor && (
+                                    <Badge bg="#f5f0ff" color="#5b21b6" fontSize="10px" borderRadius="full" px={2}>
+                                      {itemColor}
+                                    </Badge>
+                                  )}
+                                  {itemSize && (
+                                    <Badge bg="#ede9fe" color="#6d28d9" fontSize="10px" borderRadius="full" px={2}>
+                                      Size: {Array.isArray(itemSize) ? itemSize.join(', ') : itemSize}
+                                    </Badge>
+                                  )}
+                                  {itemSku && (
+                                    <Text fontSize="11px" color="#8a86ad">
+                                      SKU: {itemSku}
+                                    </Text>
+                                  )}
+                                </HStack>
+                                <Text fontSize="xs" color="#6b6890" mt={1}>
+                                  ₹{itemPrice.toLocaleString()} × {itemQty}
+                                </Text>
+                              </Box>
+                            </HStack>
+
+                            <Text fontSize="sm" fontWeight="700" color="#1e1b3a" flexShrink={0}>
+                              ₹{(itemPrice * itemQty).toLocaleString()}
+                            </Text>
+                          </Flex>
+                        );
+                      })}
+                    </VStack>
+                  )}
+                </Box>
+
+                <Divider borderColor="rgba(124, 58, 237, 0.14)" />
+
+                <Flex justify="space-between" align="center" px={1}>
+                  <Text fontSize="sm" fontWeight="700" color="#6b6890">
+                    Order Total
+                  </Text>
+                  <Text fontSize="lg" fontWeight="700" color="#7c3aed">
+                    ₹{Number(modalTotal || 0).toLocaleString()}
+                  </Text>
+                </Flex>
+              </VStack>
+            )}
+          </ModalBody>
+          <ModalFooter borderTop="1px solid rgba(124, 58, 237, 0.12)" pt={3}>
+            <Button size="sm" variant="primary" onClick={handleCloseModal}>
+              Close
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+    </>
   );
 };
 
@@ -1421,7 +1724,7 @@ export default function EcommerceDashboard() {
                 bg="linear-gradient(135deg, #8b5cf6, #c084fc)"
                 boxShadow="0 8px 18px rgba(124, 58, 237, 0.35)"
               >
-                <FiDollarSign size={20} />
+                <MdCurrencyRupee size={22} />
               </Flex>
             </Flex>
           </CardBody>

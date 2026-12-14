@@ -125,10 +125,10 @@ const getToken = () =>
 // ----- Admin APIs -----
 export const getAllAdmins = async () => {
   try {
-    const token = getToken();
-    const response = await fetch(`${BASE_URL}/admins/all`, {
+    const response = await fetch(`${BASE_URL}/admins/all?_=${Date.now()}`, {
       method: "GET",
-      headers: { "Content-Type": "application/json", token },
+      headers: getAdminAuthHeaders(true),
+      cache: "no-store",
     });
     if (!response.ok) {
       let errorMessage = `Error: ${response.status}`;
@@ -149,10 +149,9 @@ export const getAllAdmins = async () => {
 
 export const createAdmin = async (adminData) => {
   try {
-    const token = getToken();
     const response = await fetch(`${BASE_URL}/admins/create`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", token },
+      headers: getAdminAuthHeaders(true),
       body: JSON.stringify(adminData),
     });
     if (!response.ok) {
@@ -174,10 +173,9 @@ export const createAdmin = async (adminData) => {
 
 export const updateAdmin = async (adminId, updatedData) => {
   try {
-    const token = getToken();
     const response = await fetch(`${BASE_URL}/admins/update/${adminId}`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json", token },
+      headers: getAdminAuthHeaders(true),
       body: JSON.stringify(updatedData),
     });
     if (!response.ok) {
@@ -700,12 +698,12 @@ export const getAllOrders = async (params = {}) => {
 };
 
 export const getAdminMe = async () => {
-  const response = await adminAxiosInstance.get("/admins/me");
+  const response = await adminAxiosInstance.get(`/admins/me?_=${Date.now()}`);
   return response.data;
 };
 
 export const getAdminById = async (adminId) => {
-  const response = await adminAxiosInstance.get(`/admins/byId/${adminId}`);
+  const response = await adminAxiosInstance.get(`/admins/byId/${adminId}?_=${Date.now()}`);
   return response.data;
 };
 
@@ -967,5 +965,484 @@ export const deleteOffer = async (offerId) => {
   } catch (error) {
     console.error("Error deleting offer:", error);
     throw error;
+  }
+};
+
+// ----- Carousel Management APIs -----
+const getAdminAuthHeaders = (isJson = false) => {
+  const adminToken =
+    localStorage.getItem("adminToken") ||
+    sessionStorage.getItem("adminToken") ||
+    localStorage.getItem("token") ||
+    sessionStorage.getItem("token");
+  const headers = {};
+  if (isJson) headers["Content-Type"] = "application/json";
+  if (adminToken) {
+    headers.Authorization = `Bearer ${adminToken}`;
+    headers.token = adminToken;
+  }
+  return headers;
+};
+
+export const getAllCarouselsAdmin = async (params = {}) => {
+  try {
+    const response = await adminAxiosInstance.get(
+      `/carousel/admin/all${buildQueryString(params)}`
+    );
+    return response.data;
+  } catch (error) {
+    // Graceful fallback if the remote API server has not yet deployed /api/carousel/admin/all
+    if (error?.response?.status === 404) {
+      try {
+        const legacyRes = await adminAxiosInstance.get("/carousel/all");
+        const urls = Array.isArray(legacyRes?.data?.data) ? legacyRes.data.data : [];
+        const legacyCarousel =
+          urls.length > 0
+            ? [
+                {
+                  _id: "legacy-homepage-carousel",
+                  title: "Homepage Carousel (Legacy)",
+                  categoryId: null,
+                  status: "active",
+                  sortOrder: 1,
+                  isLegacy: true,
+                  images: urls.map((url, idx) => ({
+                    _id: `legacy-img-${idx}`,
+                    url,
+                    alt: "Homepage Carousel",
+                    sortOrder: idx + 1,
+                  })),
+                },
+              ]
+            : [];
+        return {
+          success: true,
+          total: legacyCarousel.length,
+          data: legacyCarousel,
+          legacyMode: true,
+        };
+      } catch (legacyErr) {
+        if (legacyErr?.response?.status === 404) {
+          return {
+            success: true,
+            total: 0,
+            data: [],
+            legacyMode: true,
+          };
+        }
+        throw legacyErr;
+      }
+    }
+    throw new Error(
+      error?.response?.data?.message || error.message || "Failed to load carousels"
+    );
+  }
+};
+
+export const createCarousel = async (formData) => {
+  try {
+    const response = await fetch(`${BASE_URL}/carousel`, {
+      method: "POST",
+      headers: getAdminAuthHeaders(false),
+      body: formData,
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(payload?.message || `Failed to create carousel (${response.status})`);
+    }
+    return payload;
+  } catch (error) {
+    if (error?.name === "TypeError" && String(error.message).includes("Failed to fetch")) {
+      throw new Error(
+        "Upload blocked or images exceed server proxy size limit. Try slightly smaller banner images."
+      );
+    }
+    throw error;
+  }
+};
+
+export const updateCarousel = async (carouselId, updateData) => {
+  try {
+    const response = await adminAxiosInstance.put(`/carousel/${carouselId}`, updateData);
+    return response.data;
+  } catch (error) {
+    throw new Error(error?.response?.data?.message || error.message || "Failed to update carousel");
+  }
+};
+
+export const uploadCarouselImages = async (carouselId, formData) => {
+  try {
+    const response = await fetch(`${BASE_URL}/carousel/${carouselId}/images`, {
+      method: "POST",
+      headers: getAdminAuthHeaders(false),
+      body: formData,
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(payload?.message || `Failed to upload images (${response.status})`);
+    }
+    return payload;
+  } catch (error) {
+    if (error?.name === "TypeError" && String(error.message).includes("Failed to fetch")) {
+      throw new Error(
+        "Upload blocked or images exceed server proxy size limit. Try slightly smaller banner images."
+      );
+    }
+    throw error;
+  }
+};
+
+export const reorderCarouselImages = async (carouselId, payload) => {
+  try {
+    const response = await adminAxiosInstance.put(
+      `/carousel/${carouselId}/images/reorder`,
+      payload
+    );
+    return response.data;
+  } catch (error) {
+    throw new Error(
+      error?.response?.data?.message || error.message || "Failed to reorder carousel images"
+    );
+  }
+};
+
+export const reorderCarousels = async (payload) => {
+  try {
+    const response = await adminAxiosInstance.put(`/carousel/reorder`, payload);
+    return response.data;
+  } catch (error) {
+    throw new Error(
+      error?.response?.data?.message || error.message || "Failed to reorder carousels"
+    );
+  }
+};
+
+export const deleteCarouselImage = async (carouselId, imageId) => {
+  try {
+    const response = await adminAxiosInstance.delete(
+      `/carousel/${carouselId}/images/${imageId}`
+    );
+    return response.data;
+  } catch (error) {
+    throw new Error(
+      error?.response?.data?.message || error.message || "Failed to delete carousel image"
+    );
+  }
+};
+
+export const deleteCarousel = async (carouselId) => {
+  try {
+    const response = await adminAxiosInstance.delete(`/carousel/${carouselId}`);
+    return response.data;
+  } catch (error) {
+    throw new Error(error?.response?.data?.message || error.message || "Failed to delete carousel");
+  }
+};
+
+// ----- FAQ Management APIs -----
+export const getAdminFaqs = async (params = {}) => {
+  try {
+    const response = await adminAxiosInstance.get(`/faqs/admin${buildQueryString(params)}`);
+    return response.data;
+  } catch (error) {
+    throw new Error(error?.response?.data?.message || error.message || "Failed to load FAQs");
+  }
+};
+
+export const createFaq = async (payload) => {
+  try {
+    const response = await adminAxiosInstance.post("/faqs", payload);
+    return response.data;
+  } catch (error) {
+    throw new Error(error?.response?.data?.message || error.message || "Failed to create FAQ");
+  }
+};
+
+export const updateFaq = async (faqId, payload) => {
+  try {
+    const response = await adminAxiosInstance.put(`/faqs/${faqId}`, payload);
+    return response.data;
+  } catch (error) {
+    throw new Error(error?.response?.data?.message || error.message || "Failed to update FAQ");
+  }
+};
+
+export const toggleFaqStatus = async (faqId, isActive) => {
+  try {
+    const body = typeof isActive === "boolean" ? { isActive } : {};
+    const response = await adminAxiosInstance.patch(`/faqs/${faqId}/status`, body);
+    return response.data;
+  } catch (error) {
+    throw new Error(
+      error?.response?.data?.message || error.message || "Failed to update FAQ status"
+    );
+  }
+};
+
+export const deleteFaq = async (faqId) => {
+  try {
+    const response = await adminAxiosInstance.delete(`/faqs/${faqId}`);
+    return response.data;
+  } catch (error) {
+    throw new Error(error?.response?.data?.message || error.message || "Failed to delete FAQ");
+  }
+};
+
+// ----- Store Pricing Settings (Shipping & Tax) & Tax Rules APIs -----
+export const getPricingSettings = async () => {
+  try {
+    const response = await adminAxiosInstance.get("/settings/pricing");
+    return response.data;
+  } catch (error) {
+    if (error?.response?.status === 404) {
+      return {
+        success: true,
+        legacyMode: true,
+        data: {
+          taxEnabled: false,
+          defaultTaxRuleId: null,
+          defaultTaxRule: null,
+          taxRate: 0,
+          shippingFee: 0,
+          freeShippingThreshold: 0,
+        },
+      };
+    }
+    throw new Error(
+      error?.response?.data?.message || error.message || "Failed to load pricing settings"
+    );
+  }
+};
+
+export const updatePricingSettings = async (payload) => {
+  try {
+    const response = await adminAxiosInstance.put("/settings/pricing", payload);
+    return response.data;
+  } catch (error) {
+    throw new Error(
+      error?.response?.data?.message || error.message || "Failed to update pricing settings"
+    );
+  }
+};
+
+export const getTaxRules = async (params = {}) => {
+  try {
+    const response = await adminAxiosInstance.get(`/tax-rules${buildQueryString(params)}`);
+    return response.data;
+  } catch (error) {
+    if (error?.response?.status === 404) {
+      return { success: true, data: [], legacyMode: true };
+    }
+    throw new Error(error?.response?.data?.message || error.message || "Failed to load tax rules");
+  }
+};
+
+export const createTaxRule = async (payload) => {
+  try {
+    const response = await adminAxiosInstance.post("/tax-rules", payload);
+    return response.data;
+  } catch (error) {
+    throw new Error(error?.response?.data?.message || error.message || "Failed to create tax rule");
+  }
+};
+
+export const updateTaxRule = async (ruleId, payload) => {
+  try {
+    const response = await adminAxiosInstance.put(`/tax-rules/${ruleId}`, payload);
+    return response.data;
+  } catch (error) {
+    throw new Error(error?.response?.data?.message || error.message || "Failed to update tax rule");
+  }
+};
+
+export const toggleTaxRuleStatus = async (ruleId, isActive) => {
+  try {
+    const body = typeof isActive === "boolean" ? { isActive } : {};
+    const response = await adminAxiosInstance.patch(`/tax-rules/${ruleId}/status`, body);
+    return response.data;
+  } catch (error) {
+    throw new Error(
+      error?.response?.data?.message || error.message || "Failed to update tax rule status"
+    );
+  }
+};
+
+// ----- About Section Management APIs -----
+export const getAdminAboutCards = async (params = {}) => {
+  try {
+    const response = await adminAxiosInstance.get(`/about/admin${buildQueryString(params)}`);
+    return response.data;
+  } catch (error) {
+    throw new Error(error?.response?.data?.message || error.message || "Failed to load About cards");
+  }
+};
+
+export const getAdminAboutCardById = async (cardId) => {
+  try {
+    const response = await adminAxiosInstance.get(`/about/admin/${cardId}`);
+    return response.data;
+  } catch (error) {
+    throw new Error(error?.response?.data?.message || error.message || "Failed to load About card");
+  }
+};
+
+export const createAboutCard = async (formDataOrPayload) => {
+  const isFormData =
+    typeof FormData !== "undefined" && formDataOrPayload instanceof FormData;
+  try {
+    if (!isFormData) {
+      const response = await adminAxiosInstance.post("/about", formDataOrPayload);
+      return response.data;
+    }
+    const response = await fetch(`${BASE_URL}/about`, {
+      method: "POST",
+      headers: getAdminAuthHeaders(false),
+      body: formDataOrPayload,
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(payload?.message || `Failed to create About card (${response.status})`);
+    }
+    return payload;
+  } catch (error) {
+    if (error?.name === "TypeError" && String(error.message).includes("Failed to fetch")) {
+      throw new Error(
+        "Upload blocked or image exceeds server proxy size limit. Try an image under 1MB."
+      );
+    }
+    throw new Error(error?.response?.data?.message || error.message || "Failed to create About card");
+  }
+};
+
+export const updateAboutCard = async (cardId, formDataOrPayload) => {
+  const isFormData =
+    typeof FormData !== "undefined" && formDataOrPayload instanceof FormData;
+  try {
+    if (!isFormData) {
+      const response = await adminAxiosInstance.put(`/about/${cardId}`, formDataOrPayload);
+      return response.data;
+    }
+    const response = await fetch(`${BASE_URL}/about/${cardId}`, {
+      method: "PUT",
+      headers: getAdminAuthHeaders(false),
+      body: formDataOrPayload,
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(payload?.message || `Failed to update About card (${response.status})`);
+    }
+    return payload;
+  } catch (error) {
+    if (error?.name === "TypeError" && String(error.message).includes("Failed to fetch")) {
+      throw new Error(
+        "Upload blocked or image exceeds server proxy size limit. Try an image under 1MB."
+      );
+    }
+    throw new Error(error?.response?.data?.message || error.message || "Failed to update About card");
+  }
+};
+
+export const toggleAboutCardStatus = async (cardId, status) => {
+  try {
+    const body = status ? { status } : {};
+    const response = await adminAxiosInstance.patch(`/about/${cardId}/status`, body);
+    return response.data;
+  } catch (error) {
+    throw new Error(
+      error?.response?.data?.message || error.message || "Failed to update About card status"
+    );
+  }
+};
+
+export const reorderAboutCards = async (payload) => {
+  try {
+    const response = await adminAxiosInstance.patch("/about/reorder", payload);
+    return response.data;
+  } catch (error) {
+    throw new Error(error?.response?.data?.message || error.message || "Failed to reorder About cards");
+  }
+};
+
+export const deleteAboutCard = async (cardId) => {
+  try {
+    const response = await adminAxiosInstance.delete(`/about/${cardId}`);
+    return response.data;
+  } catch (error) {
+    throw new Error(error?.response?.data?.message || error.message || "Failed to delete About card");
+  }
+};
+
+// ----- Customer Inquiries / Reports APIs -----
+export const getAllReports = async (params = {}) => {
+  try {
+    const response = await adminAxiosInstance.get(`/reports/all${buildQueryString(params)}`);
+    return response.data;
+  } catch (error) {
+    throw new Error(error?.response?.data?.message || error.message || "Failed to load inquiries");
+  }
+};
+
+export const getReportById = async (reportId) => {
+  try {
+    const response = await adminAxiosInstance.get(`/reports/byId/${reportId}`);
+    return response.data;
+  } catch (error) {
+    throw new Error(error?.response?.data?.message || error.message || "Failed to load inquiry");
+  }
+};
+
+export const deleteReport = async (reportId) => {
+  try {
+    const response = await adminAxiosInstance.delete(`/reports/delete/${reportId}`);
+    return response.data;
+  } catch (error) {
+    throw new Error(error?.response?.data?.message || error.message || "Failed to delete inquiry");
+  }
+};
+
+// ----- Dynamic Shipping / Shiprocket APIs -----
+export const getShippingConfig = async () => {
+  try {
+    const response = await adminAxiosInstance.get("/shipping/config");
+    return response.data;
+  } catch (error) {
+    throw new Error(
+      error?.response?.data?.message || error.message || "Failed to load shipping configuration"
+    );
+  }
+};
+
+export const getShiprocketStatus = async () => {
+  try {
+    const response = await adminAxiosInstance.get("/shipping/status");
+    return response.data;
+  } catch (error) {
+    throw new Error(
+      error?.response?.data?.message || error.message || "Failed to check Shiprocket status"
+    );
+  }
+};
+
+export const testShippingRate = async (payload) => {
+  try {
+    const response = await adminAxiosInstance.post("/shipping/test-quote", payload);
+    return response.data;
+  } catch (error) {
+    throw new Error(
+      error?.response?.data?.message || error.message || "Failed to fetch live shipping rate"
+    );
+  }
+};
+
+export const syncOrderShiprocket = async (orderId, forceRetry = false) => {
+  try {
+    const response = await adminAxiosInstance.post(`/shipping/orders/${orderId}/sync`, {
+      forceRetry,
+    });
+    return response.data;
+  } catch (error) {
+    throw new Error(
+      error?.response?.data?.message || error.message || "Failed to sync order to Shiprocket"
+    );
   }
 };

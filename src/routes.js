@@ -12,10 +12,14 @@ import {
   HomeIcon,
   StatsIcon,
   CreditIcon,
-
+  DocumentIcon,
 } from "components/Icons/Icons";
 
 import ProductManagement from "views/Dashboard/ProductManagement";
+import CarouselManagement from "views/Dashboard/CarouselManagement";
+import AboutManagement from "views/Dashboard/AboutManagement";
+import EnquiryFaqManagement from "views/Dashboard/EnquiryFaqManagement";
+import PricingSettings from "views/Dashboard/PricingSettings";
 import { removeAuthStorage } from "views/utils/axiosInstance";
 
 const ICON_COLOR = "#7c3aed";
@@ -53,23 +57,16 @@ var dashRoutes = [
     icon: <HomeIcon color={ICON_COLOR} />,
     element: <Dashboard />,
     layout: "/admin",
+    permissionKey: "dashboard",
   },
-  // Show Admin Management only for super admin
-  ...(isSuperAdmin ? [{
-    path: "/admin-management",
-    name: "Admin Management",
-    rtlName: "إدارة المسؤول",
-    icon: <StatsIcon color={ICON_COLOR} />,
-    element: <AdminManagement />,
-    layout: "/admin",
-  }] : []),
   {
     path: "/ProductManagement",
     name: "Product Management",
     rtlName: "إدارة المستخدمين",
     icon: <StatsIcon color={ICON_COLOR} />,
-    element: <ProductManagement />,     
+    element: <ProductManagement initialView="categories" />,
     layout: "/admin",
+    permissionKey: "products",
   },
   {
     path: "/user-management",
@@ -78,6 +75,78 @@ var dashRoutes = [
     icon: <StatsIcon color={ICON_COLOR} />,
     element: <UserManagement />,
     layout: "/admin",
+    permissionKey: "users",
+  },
+  // Show Admin Management only for super admin
+  {
+    path: "/admin-management",
+    name: "Admin Management",
+    rtlName: "إدارة المسؤول",
+    icon: <StatsIcon color={ICON_COLOR} />,
+    element: <AdminManagement />,
+    layout: "/admin",
+    superAdminOnly: true,
+  },
+  {
+    path: "/carousel-management",
+    name: "Carousel Management",
+    rtlName: "إدارة العروض",
+    icon: <DocumentIcon color={ICON_COLOR} />,
+    element: <CarouselManagement />,
+    layout: "/admin",
+    permissionKey: "carousel",
+  },
+  {
+    path: "/coupons",
+    name: "Coupons & Offers",
+    rtlName: "الكوبونات والعروض",
+    icon: <CreditIcon color={ICON_COLOR} />,
+    element: <ProductManagement initialView="offers" />,
+    layout: "/admin",
+    permissionKey: "coupons",
+  },
+  {
+    path: "/pricing-settings",
+    name: "Shipping & Tax",
+    rtlName: "الشحن والضرائب",
+    icon: <CreditIcon color={ICON_COLOR} />,
+    element: <PricingSettings />,
+    layout: "/admin",
+    permissionKey: ["pricing", "tax_rules"],
+  },
+  {
+    path: "/tax-rules",
+    name: "Shipping & Tax",
+    rtlName: "الشحن والضرائب",
+    element: <PricingSettings initialTab="rules" />,
+    layout: "/admin",
+    permissionKey: "tax_rules",
+  },
+  {
+    path: "/about-management",
+    name: "About",
+    rtlName: "معلومات عنا",
+    icon: <DocumentIcon color={ICON_COLOR} />,
+    element: <AboutManagement />,
+    layout: "/admin",
+    permissionKey: "about",
+  },
+  {
+    path: "/inquiries",
+    name: "Enquiry & FAQs",
+    rtlName: "الاستفسارات والأسئلة الشائعة",
+    icon: <DocumentIcon color={ICON_COLOR} />,
+    element: <EnquiryFaqManagement initialTab="enquiry" />,
+    layout: "/admin",
+    permissionKey: ["inquiries", "faqs"],
+  },
+  {
+    path: "/faq-management",
+    name: "Enquiry & FAQs",
+    rtlName: "الاستفسارات والأسئلة الشائعة",
+    element: <EnquiryFaqManagement initialTab="faqs" />,
+    layout: "/admin",
+    permissionKey: "faqs",
   },
   {
     path: "/billing",
@@ -86,6 +155,7 @@ var dashRoutes = [
     icon: <CreditIcon color={ICON_COLOR} />,
     element: <Billing />,
     layout: "/admin",
+    permissionKey: "billing",
   },
   { 
     path: "/profile", 

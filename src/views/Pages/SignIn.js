@@ -23,6 +23,8 @@ import axios from "axios";
 
 import { useNavigate } from "react-router-dom";
 import { SERVER_BASE_URL as BASE_URL } from "../utils/axiosInstance";
+import { getFirstAllowedAdminPath } from "../utils/adminPermissions";
+import routes from "../../routes";
 import useAppToast from "components/Toast/AppToast";
 
 function AdminLogin() {
@@ -115,21 +117,31 @@ function AdminLogin() {
         { headers: { "Content-Type": "application/json" } }
       );
 
-      const { token, id, _id, name, role, status } = res.data;
+      const {
+        token,
+        id,
+        _id,
+        name,
+        role,
+        status,
+        hasCustomPermissions,
+        permissions,
+      } = res.data;
+
+      const userRecord = {
+        id: id || _id,
+        _id: _id || id,
+        name,
+        email: cleanEmail,
+        role,
+        status,
+        hasCustomPermissions: Boolean(hasCustomPermissions),
+        permissions: Array.isArray(permissions) ? permissions : undefined,
+      };
 
       // ✅ Store token and user info in localStorage     
       localStorage.setItem("token", token);
-      localStorage.setItem(
-        "user",
-        JSON.stringify({
-          id: id || _id,
-          _id: _id || id,
-          name,
-          email: cleanEmail,
-          role,
-          status,
-        })
-      );
+      localStorage.setItem("user", JSON.stringify(userRecord));
 
       toast({
         title: "Login Successful",
@@ -139,7 +151,7 @@ function AdminLogin() {
         isClosable: true,
       });
 
-      navigate("/admin/dashboard", { replace: true });
+      navigate(getFirstAllowedAdminPath(userRecord, routes), { replace: true });
     } catch (err) {
       console.error("Login error:", err);
       const serverMessage = err.response?.data?.message || err.response?.data?.error;

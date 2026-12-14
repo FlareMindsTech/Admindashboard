@@ -13,7 +13,7 @@ const Card = {
     backdropFilter: "blur(18px) saturate(160%)",
     WebkitBackdropFilter: "blur(18px) saturate(160%)",
     border: "1px solid rgba(255, 255, 255, 0.85)",
-    boxShadow: "0 8px 30px rgba(124, 58, 237, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.9)",
+    boxShadow: "0 10px 32px rgba(124, 58, 237, 0.16), 0 4px 14px rgba(30, 27, 58, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.9)",
     transition: "all 0.25s ease",
   },
   variants: {
@@ -21,7 +21,7 @@ const Card = {
       bg: "rgba(255, 255, 255, 0.62)",
       _hover: {
         transform: "translateY(-3px)",
-        boxShadow: "0 16px 40px rgba(124, 58, 237, 0.18)",
+        boxShadow: "0 18px 44px rgba(124, 58, 237, 0.24), 0 6px 18px rgba(30, 27, 58, 0.10)",
       },
     },
     glassStatic: {

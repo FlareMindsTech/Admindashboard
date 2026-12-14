@@ -1,6 +1,8 @@
 import {
+  Badge,
   Box,
   Button,
+  Checkbox,
   Flex,
   FormControl,
   FormLabel,
@@ -20,10 +22,10 @@ import {
   Td,
   Th,
   Thead,
+  Tooltip,
   Tr,
   useColorModeValue,
   Heading,
-  Badge,
   Text,
   IconButton,
   Spinner,
@@ -62,6 +64,12 @@ import {
   createAdmin,
   inActiveAdmin,
 } from "views/utils/axiosInstance";
+import {
+  ADMIN_PERMISSION_MODULES,
+  ADMIN_PERMISSION_LABELS,
+  ALL_ADMIN_PERMISSION_KEYS,
+  resolveUserPermissions,
+} from "views/utils/adminPermissions";
 import useAppToast from "components/Toast/AppToast";
 
 // Main Admin Management Component
@@ -111,7 +119,8 @@ function AdminManagement() {
     confirmPassword: "",
     profileImage: "",
     role: "admin",
-    status: "Active" // Added status field
+    status: "Active",
+    permissions: [...ALL_ADMIN_PERMISSION_KEYS],
   });
 
   // Pagination state
@@ -225,7 +234,8 @@ function AdminManagement() {
       confirmPassword: "",
       profileImage: "",
       role: "admin",
-      status: "Active" // Default status for new admin
+      status: "Active",
+      permissions: [...ALL_ADMIN_PERMISSION_KEYS],
     });
     setEditingAdmin(null);
     setCurrentView("add");
@@ -359,6 +369,18 @@ function AdminManagement() {
     setSearchTerm("");
   };
 
+  // Toggle a single module permission checkbox
+  const handleTogglePermission = (permKey) => {
+    setFormData((prev) => {
+      const current = Array.isArray(prev.permissions) ? prev.permissions : [];
+      const exists = current.includes(permKey);
+      const next = exists
+        ? current.filter((p) => p !== permKey)
+        : ALL_ADMIN_PERMISSION_KEYS.filter((k) => k === permKey || current.includes(k));
+      return { ...prev, permissions: next };
+    });
+  };
+
   // Handle edit admin - show edit form
   const handleEditAdmin = (admin) => {
     // Prevent editing super admins unless it's the current user
@@ -378,6 +400,11 @@ function AdminManagement() {
     const firstName = nameParts[0] || '';
     const lastName = nameParts.slice(1).join(' ') || '';
 
+    const normalizedRole =
+      typeof admin.role === "string" && admin.role.trim()
+        ? admin.role.trim().toLowerCase()
+        : "admin";
+
     setFormData({
       firstName: firstName,
       lastName: lastName,
@@ -386,8 +413,9 @@ function AdminManagement() {
       password: "",
       confirmPassword: "",
       profileImage: admin.profileImage || "",
-      role: admin.role || "admin",
-      status: admin.status || "Active"
+      role: normalizedRole,
+      status: admin.status || "Active",
+      permissions: resolveUserPermissions({ ...admin, role: normalizedRole }),
     });
     setEditingAdmin(admin);
     setCurrentView("edit");
@@ -468,12 +496,30 @@ function AdminManagement() {
       });
     }
 
+    const normalizedRole =
+      typeof formData.role === "string" && formData.role.trim()
+        ? formData.role.trim().toLowerCase()
+        : "admin";
+
     // Prevent regular admins from creating super admins
-    if (currentUser.role === "admin" && formData.role === "super admin") {
+    if (currentUser.role === "admin" && normalizedRole === "super admin") {
       return toast({
         title: "Permission Denied",
         description: "Only super admins can create other super admins",
         status: "error",
+        duration: 3000,
+        isClosable: true,
+      });
+    }
+
+    if (
+      normalizedRole === "admin" &&
+      (!Array.isArray(formData.permissions) || formData.permissions.length === 0)
+    ) {
+      return toast({
+        title: "Select Module Access",
+        description: "Please select at least one navbar section for this admin.",
+        status: "warning",
         duration: 3000,
         isClosable: true,
       });
@@ -484,18 +530,17 @@ function AdminManagement() {
     setSuccess("");
 
     try {
-
-      let adminDataToSend;
-
-
-      adminDataToSend = {
+      const adminDataToSend = {
         name: `${formData.firstName} ${formData.lastName}`.trim(),
         email: formData.email,
-        role: formData.role,
+        role: normalizedRole,
         status: formData.status,
         phone: formData.phone || "",
         profileImage: formData.profileImage || "",
-        ...(formData.password && { password: formData.password })
+        ...(normalizedRole === "admin"
+          ? { permissions: [...(formData.permissions || [])] }
+          : {}),
+        ...(formData.password && { password: formData.password }),
       };
 
       let response;
@@ -511,15 +556,31 @@ function AdminManagement() {
         successMessage = `Admin ${formData.firstName} created successfully`;
       }
 
-      console.log("Admin operation response:", response);
+      const returnedAdmin = response?.admin || null;
+      const serverPersistedPermissions =
+        normalizedRole !== "admin" ||
+        (returnedAdmin &&
+          returnedAdmin.hasCustomPermissions === true &&
+          Array.isArray(returnedAdmin.permissions));
 
-      toast({
-        title: currentView === "edit" ? "Admin Updated" : "Admin Created",
-        description: successMessage,
-        status: "success",
-        duration: 3000,
-        isClosable: true,
-      });
+      if (!serverPersistedPermissions) {
+        toast({
+          title: "Backend Update Required",
+          description:
+            "Admin details saved, but the connected API server did not save permissions. Deploy/restart E-commerce-server and try again.",
+          status: "warning",
+          duration: 6000,
+          isClosable: true,
+        });
+      } else {
+        toast({
+          title: currentView === "edit" ? "Admin Updated" : "Admin Created",
+          description: successMessage,
+          status: "success",
+          duration: 3000,
+          isClosable: true,
+        });
+      }
 
       // Refresh admin list
       const fetchAdmins = async () => {
@@ -550,7 +611,8 @@ function AdminManagement() {
         confirmPassword: "",
         profileImage: "",
         role: "admin",
-        status: "Active"
+        status: "Active",
+        permissions: [...ALL_ADMIN_PERMISSION_KEYS],
       });
       setEditingAdmin(null);
       setCurrentView("list");
@@ -871,6 +933,97 @@ function AdminManagement() {
               )}
             </SimpleGrid>
 
+            {/* Module & Navbar Access Permissions */}
+            <Box
+              mt={2}
+              mb={4}
+              p={4}
+              borderRadius="14px"
+              border="1px solid rgba(124, 58, 237, 0.2)"
+              bg="#faf8ff"
+            >
+              <Flex justify="space-between" align="center" flexWrap="wrap" gap={2} mb={3}>
+                <Box>
+                  <Text fontSize="sm" fontWeight="700" color={textColor}>
+                    Navbar &amp; Module Access Permissions
+                  </Text>
+                  <Text fontSize="xs" color="#6b6890">
+                    {(formData.role || "").toLowerCase() === "super admin"
+                      ? "Super Admin automatically has access to all modules including Admin Management."
+                      : "Choose which sidebar sections and backend APIs this admin can access."}
+                  </Text>
+                </Box>
+                {(formData.role || "").toLowerCase() === "admin" && (
+                  <Flex gap={2} align="center">
+                    <Badge colorScheme="purple" borderRadius="full" px={2.5} py={0.5}>
+                      {(formData.permissions || []).length} / {ALL_ADMIN_PERMISSION_KEYS.length} Enabled
+                    </Badge>
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      colorScheme="purple"
+                      onClick={() =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          permissions: [...ALL_ADMIN_PERMISSION_KEYS],
+                        }))
+                      }
+                    >
+                      Select All
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      colorScheme="gray"
+                      onClick={() =>
+                        setFormData((prev) => ({ ...prev, permissions: [] }))
+                      }
+                    >
+                      Clear
+                    </Button>
+                  </Flex>
+                )}
+              </Flex>
+
+              {(formData.role || "").toLowerCase() === "admin" && (
+                <SimpleGrid columns={{ base: 1, sm: 2, lg: 3 }} spacing={2.5}>
+                  {ADMIN_PERMISSION_MODULES.map((mod) => {
+                    const checked = (formData.permissions || []).includes(mod.key);
+                    return (
+                      <Box
+                        key={mod.key}
+                        borderRadius="12px"
+                        bg={checked ? "#ffffff" : "rgba(255,255,255,0.65)"}
+                        border="1.5px solid"
+                        borderColor={checked ? customColor : "rgba(124, 58, 237, 0.14)"}
+                        boxShadow={checked ? "0 2px 10px rgba(124, 58, 237, 0.12)" : "none"}
+                        transition="all 0.15s ease"
+                      >
+                        <Checkbox
+                          isChecked={checked}
+                          onChange={() => handleTogglePermission(mod.key)}
+                          colorScheme="purple"
+                          alignItems="flex-start"
+                          w="100%"
+                          p={3}
+                          cursor="pointer"
+                        >
+                          <Box ml={1}>
+                            <Text fontSize="xs" fontWeight="700" color={textColor}>
+                              {mod.label}
+                            </Text>
+                            <Text fontSize="11px" color="#6b6890" lineHeight="1.3">
+                              {mod.description}
+                            </Text>
+                          </Box>
+                        </Checkbox>
+                      </Box>
+                    );
+                  })}
+                </SimpleGrid>
+              )}
+            </Box>
+
             <Flex justify="flex-end" mt={6} gap={3} flexWrap="wrap">
               <Button
                 variant="outline"
@@ -1167,6 +1320,7 @@ function AdminManagement() {
                             <Th>Admin</Th>
                             <Th>Email</Th>
                             <Th>Role</Th>
+                            <Th>Access</Th>
                             <Th>Status</Th>
                             <Th>Actions</Th>
                           </Tr>
@@ -1177,7 +1331,7 @@ function AdminManagement() {
                             if (admin.isEmpty) {
                               return (
                                 <Tr key={admin._id} bg="transparent" height="60px" _hover={{ bg: "transparent" }}>
-                                  <Td colSpan={5}>
+                                  <Td colSpan={6}>
                                     <Box height="44px" />
                                   </Td>
                                 </Tr>
@@ -1225,6 +1379,36 @@ function AdminManagement() {
                                   >
                                     {admin.role || "admin"}
                                   </Badge>
+                                </Td>
+                                <Td>
+                                  {(() => {
+                                    const perms = resolveUserPermissions(admin);
+                                    const isAll =
+                                      admin.role === "super admin" ||
+                                      perms.length >= ALL_ADMIN_PERMISSION_KEYS.length;
+                                    const labels = perms
+                                      .map((k) => ADMIN_PERMISSION_LABELS[k] || k)
+                                      .join(", ");
+                                    return (
+                                      <Tooltip
+                                        label={isAll ? "Full access to all modules" : labels || "No modules"}
+                                        hasArrow
+                                      >
+                                        <Badge
+                                          colorScheme={isAll ? "green" : "purple"}
+                                          variant="subtle"
+                                          px={2.5}
+                                          py={0.5}
+                                          borderRadius="full"
+                                          fontSize="xs"
+                                        >
+                                          {isAll
+                                            ? "All Modules"
+                                            : `${perms.length} Module${perms.length === 1 ? "" : "s"}`}
+                                        </Badge>
+                                      </Tooltip>
+                                    );
+                                  })()}
                                 </Td>
                                 <Td>
                                   <Badge

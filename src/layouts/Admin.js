@@ -13,7 +13,7 @@ import FlareLogo from "assets/img/Aadvi-logo.391cb09fed9e3ccf27bb.png";
 import Sidebar, { SidebarResponsive } from "components/Sidebar/Sidebar.js";
 import AdminNavbar from "components/Navbars/AdminNavbar.js";
 import React, { useState, useEffect } from "react";
-import { Routes, Route, Navigate, useNavigate } from "react-router-dom";
+import { Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
 import routes from "routes.js";
 // Custom Chakra theme
 import FixedPlugin from "components/FixedPlugin/FixedPlugin";
@@ -24,9 +24,11 @@ import PanelContent from "components/Layout/PanelContent";
 import GlassBackdrop from "components/Layout/GlassBackdrop";
 import Footer from "components/Footer/Footer";
 import { getAdminMe, getAdminById, removeAuthStorage } from "views/utils/axiosInstance";
+import { isRouteAllowedForUser, getFirstAllowedAdminPath } from "views/utils/adminPermissions";
 
 export default function Dashboard(props) {
   const navigate = useNavigate();
+  const location = useLocation();
 
   React.useEffect(() => {
     const token = localStorage.getItem("token");
@@ -38,6 +40,7 @@ export default function Dashboard(props) {
   const { ...rest } = props;
   const [fixed, setFixed] = useState(false);
   const [userRole, setUserRole] = useState(null);
+  const [currentAdminUser, setCurrentAdminUser] = useState(null);
   const { colorMode } = useColorMode();
 
   // Separate drawer states to prevent conflicts
@@ -70,6 +73,7 @@ export default function Dashboard(props) {
         const cachedRole = cachedUser?.role?.toLowerCase();
         if (cachedRole === "admin" || cachedRole === "super admin") {
           setUserRole(cachedRole);
+          setCurrentAdminUser(cachedUser);
         }
       } catch {
         // ignore stale cached JSON
@@ -86,6 +90,7 @@ export default function Dashboard(props) {
         return;
       }
       setUserRole(serverRole);
+      setCurrentAdminUser(admin);
       try {
         localStorage.setItem("user", JSON.stringify(admin));
       } catch {
@@ -125,63 +130,50 @@ export default function Dashboard(props) {
       }
     };
 
-    const verifyPromise = cachedId
-      ? getAdminById(cachedId).catch((err) => {
-          if (err?.response?.status === 404) {
-            return getAdminMe();
-          }
-          throw err;
-        })
-      : getAdminMe();
+    const syncAdminProfile = () => {
+      const verifyPromise = cachedId
+        ? getAdminById(cachedId).catch((err) => {
+            if (err?.response?.status === 404) {
+              return getAdminMe();
+            }
+            throw err;
+          })
+        : getAdminMe();
+      verifyPromise.then(applyVerifiedAdmin).catch(handleVerificationError);
+    };
 
-    verifyPromise.then(applyVerifiedAdmin).catch(handleVerificationError);
+    syncAdminProfile();
+    const handleWindowFocus = () => syncAdminProfile();
+    window.addEventListener("focus", handleWindowFocus);
 
     return () => {
       active = false;
+      window.removeEventListener("focus", handleWindowFocus);
     };
-  }, [navigate]);
+  }, [navigate, location.pathname]);
 
-  // Filter routes based on user role
-  const getFilteredRoutes = (routes) => {
-    if (!userRole) return routes;
+  // Filter routes based on verified user role and module permissions
+  const getFilteredRoutes = (routeList) => {
+    const effectiveUser =
+      currentAdminUser || (userRole ? { role: userRole } : null);
+    if (!effectiveUser) return [];
 
-    return routes.filter(route => {
-      // If route has collapse/views, filter its children
-      if (route.collapse) {
-        const filteredViews = getFilteredRoutes(route.views || []);
-        return filteredViews.length > 0;
-      }
-
-      // Skip auth routes
-      if (route.layout === "/auth") return false;
-
-      // Define which routes are restricted to super admin only
-      const superAdminOnlyRoutes = [
-        "Admin Management",
-        "admin-management"
-      ];
-
-      // Check if current route is restricted to super admin only
-      const isSuperAdminOnly = superAdminOnlyRoutes.some(restrictedRoute =>
-        route.name?.toLowerCase().includes(restrictedRoute.toLowerCase()) ||
-        route.path?.toLowerCase().includes(restrictedRoute.toLowerCase())
-      );
-
-      if (isSuperAdminOnly) {
-        return userRole === "super admin" || userRole === "superadmin";
-      }
-
-      // Allow access to other admin routes for both roles
-      return route.layout === "/admin";
-    }).map(route => {
-      if (route.collapse) {
-        return {
-          ...route,
-          views: getFilteredRoutes(route.views || [])
-        };
-      }
-      return route;
-    });
+    return routeList
+      .filter((route) => {
+        if (route.collapse) {
+          return getFilteredRoutes(route.views || []).length > 0;
+        }
+        return isRouteAllowedForUser(effectiveUser, route);
+      })
+      .map((route) => {
+        if (route.collapse) {
+          return {
+            ...route,
+            views: getFilteredRoutes(route.views || []),
+          };
+        }
+        return route;
+      });
   };
 
   // ✅ Only include routes with layout "/admin" — skip auth routes
@@ -235,6 +227,11 @@ export default function Dashboard(props) {
   };
 
   const filteredRoutes = getFilteredRoutes(routes);
+  const effectiveUser =
+    currentAdminUser || (userRole ? { role: userRole } : null);
+  const defaultAllowedPath = effectiveUser
+    ? getFirstAllowedAdminPath(effectiveUser, routes)
+    : "/admin/dashboard";
 
   return (
     <Box bg="#ffffff" minH="100vh" position="relative" overflowX="hidden">
@@ -298,11 +295,17 @@ export default function Dashboard(props) {
           <PanelContent>
             <PanelContainer>
               <Routes>
-                {getRoutes(routes)}
+                {getRoutes(filteredRoutes)}
                 <Route
                   path="/admin"
-                  element={<Navigate to="/admin/dashboard" replace />}
+                  element={<Navigate to={defaultAllowedPath} replace />}
                 />
+                {filteredRoutes.length > 0 && (
+                  <Route
+                    path="*"
+                    element={<Navigate to={defaultAllowedPath} replace />}
+                  />
+                )}
               </Routes>
             </PanelContainer>
           </PanelContent>

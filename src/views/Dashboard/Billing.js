@@ -54,7 +54,7 @@ import { FiMoreVertical, FiEye, FiDownload, FiUser, FiCalendar, FiTruck } from "
 import { IoCheckmarkDoneCircleSharp } from "react-icons/io5";
 import { MdCategory } from "react-icons/md";
 
-import { getAllOrders, updateOrders } from "../utils/axiosInstance";
+import { getAllOrders, updateOrders, syncOrderShiprocket } from "../utils/axiosInstance";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import logo from "../../assets/img/Aadvi-logo.png";
@@ -1276,13 +1276,22 @@ export default function CleanedBilling() {
         </Td>
 
         <Td px={isMobile ? 3 : 4} py={3}>
-          <Badge
-            bg={getStatusColor(safeGet(order, "shipmentStatus", "pending")).bg}
-            color={getStatusColor(safeGet(order, "shipmentStatus", "pending")).color}
-            px={3} py={1} borderRadius="full" fontSize={isMobile ? "2xs" : "xs"} fontWeight="medium"
-          >
-            {String(safeGet(order, "shipmentStatus", "pending")).toUpperCase()}
-          </Badge>
+          <VStack align="start" spacing={0.5}>
+            <Badge
+              bg={getStatusColor(safeGet(order, "shipmentStatus", "pending")).bg}
+              color={getStatusColor(safeGet(order, "shipmentStatus", "pending")).color}
+              px={3} py={1} borderRadius="full" fontSize={isMobile ? "2xs" : "xs"} fontWeight="medium"
+            >
+              {String(safeGet(order, "shipmentStatus", "pending")).toUpperCase()}
+            </Badge>
+            <Text fontSize="2xs" color="gray.600" noOfLines={1}>
+              {safeGet(order, "trackingId")
+                ? `AWB: ${order.trackingId}`
+                : safeGet(order, "shiprocketOrderId")
+                  ? `${safeGet(order, "courierName") || safeGet(order, "shippingCourierName") || "Shiprocket"} • Pending AWB`
+                  : "Shipment Pending"}
+            </Text>
+          </VStack>
         </Td>
 
         <Td>
@@ -1745,31 +1754,89 @@ export default function CleanedBilling() {
                   </HStack>
                 </Box>
 
-                {(safeGet(selectedOrder, "courierName") || safeGet(selectedOrder, "trackingId") || safeGet(selectedOrder, "expectedDelivery")) && (
-                  <Box p={4} border="1px solid" borderColor="gray.100" borderRadius="xl">
-                    <Text fontSize="md" fontWeight="bold" mb={3}>Shipping Information</Text>
-                    <SimpleGrid columns={{ base: 1, md: 3 }} spacing={4}>
-                      {safeGet(selectedOrder, "courierName") && (
-                        <VStack align="start" spacing={0}>
-                          <Text fontSize="xs" color="gray.500" fontWeight="bold" textTransform="uppercase">Courier</Text>
-                          <Text fontWeight="medium">{selectedOrder.courierName}</Text>
-                        </VStack>
+                <Box p={4} border="1px solid" borderColor="gray.100" borderRadius="xl">
+                  <Flex justify="space-between" align="center" flexWrap="wrap" gap={2} mb={3}>
+                    <Text fontSize="md" fontWeight="bold">Shipping Information</Text>
+                    {!safeGet(selectedOrder, "shiprocketOrderId") &&
+                      ["confirmed", "processing"].includes(safeGet(selectedOrder, "status", "")) && (
+                        <Button
+                          size="xs"
+                          colorScheme="purple"
+                          variant="outline"
+                          onClick={async () => {
+                            try {
+                              await syncOrderShiprocket(selectedOrder._id, false);
+                              toast({
+                                title: "Shiprocket Synced",
+                                description: "Shiprocket order created successfully.",
+                                status: "success",
+                              });
+                              await fetchOrders();
+                            } catch (err) {
+                              toast({
+                                title: "Sync Failed",
+                                description: err?.message || "Could not sync to Shiprocket",
+                                status: "error",
+                              });
+                            }
+                          }}
+                        >
+                          Sync Shiprocket Order
+                        </Button>
                       )}
-                      {safeGet(selectedOrder, "trackingId") && (
-                        <VStack align="start" spacing={0}>
-                          <Text fontSize="xs" color="gray.500" fontWeight="bold" textTransform="uppercase">Tracking ID</Text>
-                          <Text fontWeight="medium" color={customColor}>{selectedOrder.trackingId}</Text>
-                        </VStack>
+                  </Flex>
+                  <SimpleGrid columns={{ base: 1, md: 3 }} spacing={4}>
+                    <VStack align="start" spacing={0}>
+                      <Text fontSize="xs" color="gray.500" fontWeight="bold" textTransform="uppercase">Provider / Charge</Text>
+                      <Text fontWeight="medium">
+                        {String(safeGet(selectedOrder, "shippingProvider", "fixed")).toUpperCase()} — {formatINR(safeGet(selectedOrder, "shipping_amount", 0))}
+                      </Text>
+                    </VStack>
+                    <VStack align="start" spacing={0}>
+                      <Text fontSize="xs" color="gray.500" fontWeight="bold" textTransform="uppercase">Courier</Text>
+                      <Text fontWeight="medium">
+                        {safeGet(selectedOrder, "courierName") || safeGet(selectedOrder, "shippingCourierName") || "Shipment Pending"}
+                      </Text>
+                    </VStack>
+                    <VStack align="start" spacing={0}>
+                      <Text fontSize="xs" color="gray.500" fontWeight="bold" textTransform="uppercase">AWB / Tracking ID</Text>
+                      {safeGet(selectedOrder, "trackingId") ? (
+                        <HStack spacing={2}>
+                          <Text fontWeight="medium" color={customColor}>AWB: {selectedOrder.trackingId}</Text>
+                          <Button
+                            as="a"
+                            href={`https://shiprocket.co/tracking/${encodeURIComponent(selectedOrder.trackingId)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            size="xs"
+                            variant="link"
+                            colorScheme="purple"
+                          >
+                            Track
+                          </Button>
+                        </HStack>
+                      ) : (
+                        <Text fontSize="sm" color="gray.500">Shipment Pending</Text>
                       )}
-                      {safeGet(selectedOrder, "expectedDelivery") && (
-                        <VStack align="start" spacing={0}>
-                          <Text fontSize="xs" color="gray.500" fontWeight="bold" textTransform="uppercase">Expected Delivery</Text>
-                          <Text fontWeight="medium">{new Date(selectedOrder.expectedDelivery).toLocaleDateString()}</Text>
-                        </VStack>
-                      )}
-                    </SimpleGrid>
-                  </Box>
-                )}
+                    </VStack>
+                    {(safeGet(selectedOrder, "expectedDelivery") || safeGet(selectedOrder, "shippingEstimatedDeliveryDays")) && (
+                      <VStack align="start" spacing={0}>
+                        <Text fontSize="xs" color="gray.500" fontWeight="bold" textTransform="uppercase">Estimated Delivery</Text>
+                        <Text fontWeight="medium">
+                          {safeGet(selectedOrder, "expectedDelivery")
+                            ? new Date(selectedOrder.expectedDelivery).toLocaleDateString()
+                            : `${selectedOrder.shippingEstimatedDeliveryDays} day(s)`}
+                        </Text>
+                      </VStack>
+                    )}
+                    {safeGet(selectedOrder, "shiprocketOrderId") && (
+                      <VStack align="start" spacing={0}>
+                        <Text fontSize="xs" color="gray.500" fontWeight="bold" textTransform="uppercase">Shiprocket Order ID</Text>
+                        <Text fontWeight="medium">#{selectedOrder.shiprocketOrderId}</Text>
+                      </VStack>
+                    )}
+                  </SimpleGrid>
+                </Box>
 
                 <Flex
                   direction="column"
@@ -1893,8 +1960,7 @@ export default function CleanedBilling() {
 
                     <Button
                       leftIcon={<FiDownload />}
-                      colorScheme="purple"
-                      variant="solid"
+                      variant="primary"
                       flex={{ base: "1", sm: "none" }}
                       onClick={Download_Packing_Slip}
                     >
