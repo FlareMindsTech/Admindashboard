@@ -3,6 +3,7 @@ import {
   Badge,
   Box,
   Button,
+  Checkbox,
   Flex,
   FormControl,
   FormHelperText,
@@ -12,6 +13,13 @@ import {
   HStack,
   Icon,
   Input,
+  Modal,
+  ModalBody,
+  ModalCloseButton,
+  ModalContent,
+  ModalFooter,
+  ModalHeader,
+  ModalOverlay,
   Select,
   SimpleGrid,
   Spinner,
@@ -20,6 +28,7 @@ import {
   StatNumber,
   Switch,
   Text,
+  useDisclosure,
   VStack,
 } from "@chakra-ui/react";
 import {
@@ -46,6 +55,7 @@ import {
   updatePricingSettings,
   getTaxRules,
   getShiprocketStatus,
+  getShiprocketCouriers,
   SERVER_BASE_URL,
 } from "views/utils/axiosInstance";
 
@@ -76,6 +86,16 @@ export default function PricingSettings({ initialTab = "settings" } = {}) {
     status: "loading",
     label: "Checking...",
   });
+  const {
+    isOpen: isCouriersModalOpen,
+    onOpen: onOpenCouriersModal,
+    onClose: onCloseCouriersModal,
+  } = useDisclosure();
+  const [availableCouriers, setAvailableCouriers] = useState([]);
+  const [loadingCouriers, setLoadingCouriers] = useState(false);
+  const [couriersError, setCouriersError] = useState("");
+  const [courierSearch, setCourierSearch] = useState("");
+  const [draftAllowedCourierIds, setDraftAllowedCourierIds] = useState([]);
 
   const [formState, setFormState] = useState({
     taxEnabled: false,
@@ -98,6 +118,8 @@ export default function PricingSettings({ initialTab = "settings" } = {}) {
     defaultPackageLengthCm: "30",
     defaultPackageBreadthCm: "25",
     defaultPackageHeightCm: "5",
+    courierSelectionMode: "cheapest",
+    allowedCourierIds: [],
   });
 
   const loadSettings = useCallback(async () => {
@@ -146,6 +168,10 @@ export default function PricingSettings({ initialTab = "settings" } = {}) {
         defaultPackageLengthCm: String(data.defaultPackageLengthCm ?? 30),
         defaultPackageBreadthCm: String(data.defaultPackageBreadthCm ?? 25),
         defaultPackageHeightCm: String(data.defaultPackageHeightCm ?? 5),
+        courierSelectionMode: data.courierSelectionMode || "cheapest",
+        allowedCourierIds: Array.isArray(data.allowedCourierIds)
+          ? data.allowedCourierIds.map(Number).filter((id) => Number.isInteger(id) && id > 0)
+          : [],
       });
     } catch (err) {
       const msg = err?.message || "Failed to load pricing settings.";
@@ -177,6 +203,35 @@ export default function PricingSettings({ initialTab = "settings" } = {}) {
   useEffect(() => {
     loadSettings();
   }, [loadSettings]);
+
+  const handleOpenCouriersModal = async () => {
+    setDraftAllowedCourierIds(
+      Array.isArray(formState.allowedCourierIds) ? formState.allowedCourierIds : []
+    );
+    setCourierSearch("");
+    setCouriersError("");
+    onOpenCouriersModal();
+    setLoadingCouriers(true);
+    try {
+      const res = await getShiprocketCouriers();
+      const list = Array.isArray(res?.data) ? res.data : [];
+      setAvailableCouriers(list);
+    } catch (err) {
+      setCouriersError(err?.message || "Failed to fetch couriers from Shiprocket.");
+    } finally {
+      setLoadingCouriers(false);
+    }
+  };
+
+  const filteredModalCouriers = useMemo(() => {
+    const q = courierSearch.trim().toLowerCase();
+    if (!q) return availableCouriers;
+    return availableCouriers.filter(
+      (c) =>
+        String(c.courierName || "").toLowerCase().includes(q) ||
+        String(c.courierId || "").includes(q)
+    );
+  }, [availableCouriers, courierSearch]);
 
   const refreshTaxRules = useCallback(async () => {
     try {
@@ -276,6 +331,10 @@ export default function PricingSettings({ initialTab = "settings" } = {}) {
         defaultPackageLengthCm: Number(Math.max(0.5, defLenNum).toFixed(2)),
         defaultPackageBreadthCm: Number(Math.max(0.5, defBreadthNum).toFixed(2)),
         defaultPackageHeightCm: Number(Math.max(0.5, defHeightNum).toFixed(2)),
+        courierSelectionMode: formState.courierSelectionMode || "cheapest",
+        allowedCourierIds: Array.isArray(formState.allowedCourierIds)
+          ? formState.allowedCourierIds.map(Number).filter((id) => Number.isInteger(id) && id > 0)
+          : [],
       };
       const res = await updatePricingSettings(payload);
       const saved = res?.data || payload;
@@ -300,6 +359,10 @@ export default function PricingSettings({ initialTab = "settings" } = {}) {
         defaultPackageLengthCm: String(saved.defaultPackageLengthCm ?? 30),
         defaultPackageBreadthCm: String(saved.defaultPackageBreadthCm ?? 25),
         defaultPackageHeightCm: String(saved.defaultPackageHeightCm ?? 5),
+        courierSelectionMode: saved.courierSelectionMode || "cheapest",
+        allowedCourierIds: Array.isArray(saved.allowedCourierIds)
+          ? saved.allowedCourierIds.map(Number).filter((id) => Number.isInteger(id) && id > 0)
+          : [],
       });
       toast({
         title: "Settings Saved",
@@ -833,6 +896,74 @@ export default function PricingSettings({ initialTab = "settings" } = {}) {
                     </Flex>
                   </SimpleGrid>
 
+                  <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4} mb={4}>
+                    <FormControl>
+                      <FormLabel fontSize="xs" fontWeight="600" color={textColor}>
+                        Courier Selection
+                      </FormLabel>
+                      <Select
+                        size="sm"
+                        bg="white"
+                        value={formState.courierSelectionMode}
+                        onChange={(e) =>
+                          setFormState((p) => ({ ...p, courierSelectionMode: e.target.value }))
+                        }
+                      >
+                        <option value="cheapest">Cheapest</option>
+                        <option value="fastest">Fastest</option>
+                        <option value="admin_selected">Admin Selected</option>
+                      </Select>
+                      <FormHelperText fontSize="11px">
+                        {formState.courierSelectionMode === "fastest"
+                          ? "Chooses lowest ETA from approved serviceable couriers."
+                          : formState.courierSelectionMode === "admin_selected"
+                            ? "Restricts shipping strictly to Admin-approved couriers below."
+                            : "Chooses lowest rate from approved serviceable couriers."}
+                      </FormHelperText>
+                    </FormControl>
+
+                    <FormControl>
+                      <FormLabel fontSize="xs" fontWeight="600" color={textColor}>
+                        Allowed Couriers
+                      </FormLabel>
+                      <Flex align="center" gap={3} flexWrap="wrap">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          colorScheme="purple"
+                          bg="white"
+                          onClick={handleOpenCouriersModal}
+                        >
+                          Manage Couriers
+                        </Button>
+                        <Badge
+                          colorScheme={
+                            formState.allowedCourierIds.length > 0
+                              ? "purple"
+                              : formState.courierSelectionMode === "admin_selected"
+                                ? "orange"
+                                : "green"
+                          }
+                          borderRadius="full"
+                          px={2.5}
+                          py={0.5}
+                          fontSize="11px"
+                        >
+                          {formState.allowedCourierIds.length > 0
+                            ? `${formState.allowedCourierIds.length} Approved`
+                            : formState.courierSelectionMode === "admin_selected"
+                              ? "Select At Least 1 Courier"
+                              : "All Approved"}
+                        </Badge>
+                      </Flex>
+                      <FormHelperText fontSize="11px">
+                        {formState.allowedCourierIds.length > 0
+                          ? "Only checked Shiprocket couriers are offered to customers."
+                          : "Optional allowlist fetched dynamically from Shiprocket."}
+                      </FormHelperText>
+                    </FormControl>
+                  </SimpleGrid>
+
                   <SimpleGrid columns={{ base: 1, md: 4 }} spacing={4} mb={4}>
                     <FormControl>
                       <FormLabel fontSize="xs" fontWeight="600" color={textColor}>
@@ -1037,6 +1168,163 @@ export default function PricingSettings({ initialTab = "settings" } = {}) {
           )}
         </CardBody>
       </Card>
+      <Modal isOpen={isCouriersModalOpen} onClose={onCloseCouriersModal} size="lg" isCentered>
+        <ModalOverlay backdropFilter="blur(4px)" />
+        <ModalContent borderRadius="16px" mx={4}>
+          <ModalHeader fontSize="md" fontWeight="700" color={textColor} pb={2}>
+            Manage Allowed Shiprocket Couriers
+          </ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <Text fontSize="xs" color="#6b6890" mb={2}>
+              Enable the Shiprocket couriers Label Aadvi is allowed to use. This list shows all couriers returned by your Shiprocket account; customer checkout still filters for couriers serviceable for each destination pincode.
+            </Text>
+            {availableCouriers.length > 0 && (
+              <Text fontSize="11px" color="#6b6890" fontWeight="600" mb={3}>
+                Showing {filteredModalCouriers.length} of {availableCouriers.length} couriers returned by Shiprocket
+              </Text>
+            )}
+
+            <Flex gap={2} mb={3} align="center" flexWrap="wrap">
+              <Input
+                size="sm"
+                placeholder="Search courier name or ID..."
+                value={courierSearch}
+                onChange={(e) => setCourierSearch(e.target.value)}
+                flex="1"
+              />
+              <Button
+                size="xs"
+                variant="outline"
+                colorScheme="purple"
+                onClick={() =>
+                  setDraftAllowedCourierIds(availableCouriers.map((c) => Number(c.courierId)))
+                }
+                isDisabled={availableCouriers.length === 0}
+              >
+                Select All
+              </Button>
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={() => setDraftAllowedCourierIds([])}
+              >
+                Clear
+              </Button>
+            </Flex>
+
+            {loadingCouriers ? (
+              <Flex justify="center" py={8}>
+                <Spinner color={customColor} />
+              </Flex>
+            ) : couriersError ? (
+              <Box
+                p={3}
+                borderRadius="10px"
+                bg="#fff5f5"
+                border="1px solid #feb2b2"
+                color="#c53030"
+                fontSize="xs"
+              >
+                {couriersError}
+              </Box>
+            ) : filteredModalCouriers.length === 0 ? (
+              <Box textAlign="center" py={6} px={3}>
+                <Text fontSize="xs" fontWeight="600" color="gray.600">
+                  No matching courier found.
+                </Text>
+                <Text fontSize="11px" color="gray.500" mt={1}>
+                  If a courier (such as ST Courier or Professional Couriers) does not appear, it is not currently returned by your Shiprocket account API.
+                </Text>
+              </Box>
+            ) : (
+              <Box
+                maxH="320px"
+                overflowY="auto"
+                border="1px solid"
+                borderColor="gray.200"
+                borderRadius="10px"
+              >
+                <Flex
+                  px={3}
+                  py={2}
+                  bg="#f8f5ff"
+                  fontSize="11px"
+                  fontWeight="700"
+                  color="#6b6890"
+                  justify="space-between"
+                  borderBottom="1px solid"
+                  borderColor="gray.200"
+                >
+                  <Text>Courier Name</Text>
+                  <Text>Enabled</Text>
+                </Flex>
+                {filteredModalCouriers.map((c) => {
+                  const idNum = Number(c.courier_company_id ?? c.courierId);
+                  const isChecked = draftAllowedCourierIds.includes(idNum);
+                  return (
+                    <Flex
+                      key={idNum}
+                      px={3}
+                      py={2.5}
+                      align="center"
+                      justify="space-between"
+                      borderBottom="1px solid"
+                      borderColor="gray.100"
+                      _last={{ borderBottom: "none" }}
+                      _hover={{ bg: "gray.50" }}
+                    >
+                      <Box>
+                        <Text fontSize="xs" fontWeight="600" color={textColor}>
+                          {c.courierName}
+                        </Text>
+                        <Text fontSize="11px" color="gray.500">
+                          Courier ID: #{idNum}
+                        </Text>
+                      </Box>
+                      <Checkbox
+                        colorScheme="purple"
+                        isChecked={isChecked}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setDraftAllowedCourierIds((prev) =>
+                            checked
+                              ? Array.from(new Set([...prev, idNum]))
+                              : prev.filter((x) => x !== idNum)
+                          );
+                        }}
+                      />
+                    </Flex>
+                  );
+                })}
+              </Box>
+            )}
+          </ModalBody>
+          <ModalFooter gap={2}>
+            <Button size="sm" variant="ghost" onClick={onCloseCouriersModal}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              colorScheme="purple"
+              onClick={() => {
+                setFormState((p) => ({
+                  ...p,
+                  allowedCourierIds: draftAllowedCourierIds,
+                }));
+                onCloseCouriersModal();
+                toast({
+                  title: "Allowed Couriers Updated",
+                  description: "Click Save Settings to persist your courier allowlist.",
+                  status: "info",
+                });
+              }}
+            >
+              Apply Selection ({draftAllowedCourierIds.length})
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
         </>
       )}
     </Flex>

@@ -54,7 +54,13 @@ import { FiMoreVertical, FiEye, FiDownload, FiUser, FiCalendar, FiTruck } from "
 import { IoCheckmarkDoneCircleSharp } from "react-icons/io5";
 import { MdCategory } from "react-icons/md";
 
-import { getAllOrders, updateOrders, syncOrderShiprocket } from "../utils/axiosInstance";
+import {
+  getAllOrders,
+  updateOrders,
+  syncOrderShiprocket,
+  getOrderEligibleCouriers,
+  assignOrderCourier,
+} from "../utils/axiosInstance";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import logo from "../../assets/img/Aadvi-logo.png";
@@ -275,6 +281,22 @@ export default function CleanedBilling() {
 
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [orderEligibleCouriers, setOrderEligibleCouriers] = useState([]);
+  const [loadingOrderCouriers, setLoadingOrderCouriers] = useState(false);
+  const [selectedOrderCourierId, setSelectedOrderCourierId] = useState("");
+  const [assigningCourier, setAssigningCourier] = useState(false);
+
+  useEffect(() => {
+    setOrderEligibleCouriers([]);
+    setSelectedOrderCourierId(
+      String(
+        safeGet(selectedOrder, "actualCourierId") ||
+          safeGet(selectedOrder, "quotedCourierId") ||
+          safeGet(selectedOrder, "shippingCourierId") ||
+          ""
+      )
+    );
+  }, [selectedOrder]);
 
   const indexOfLastItem = currentPage * itemsPerPage;
   const indexOfFirstItem = indexOfLastItem - itemsPerPage;
@@ -1787,15 +1809,35 @@ export default function CleanedBilling() {
                   </Flex>
                   <SimpleGrid columns={{ base: 1, md: 3 }} spacing={4}>
                     <VStack align="start" spacing={0}>
-                      <Text fontSize="xs" color="gray.500" fontWeight="bold" textTransform="uppercase">Provider / Charge</Text>
+                      <Text fontSize="xs" color="gray.500" fontWeight="bold" textTransform="uppercase">Shipping Courier</Text>
                       <Text fontWeight="medium">
-                        {String(safeGet(selectedOrder, "shippingProvider", "fixed")).toUpperCase()} — {formatINR(safeGet(selectedOrder, "shipping_amount", 0))}
+                        {safeGet(selectedOrder, "quotedCourierName") || safeGet(selectedOrder, "shippingCourierName") || safeGet(selectedOrder, "courierName") || "Shipment Pending"}
                       </Text>
                     </VStack>
                     <VStack align="start" spacing={0}>
-                      <Text fontSize="xs" color="gray.500" fontWeight="bold" textTransform="uppercase">Courier</Text>
+                      <Text fontSize="xs" color="gray.500" fontWeight="bold" textTransform="uppercase">Quoted Courier Cost</Text>
                       <Text fontWeight="medium">
-                        {safeGet(selectedOrder, "courierName") || safeGet(selectedOrder, "shippingCourierName") || "Shipment Pending"}
+                        {formatINR(safeGet(selectedOrder, "quotedCourierRate", safeGet(selectedOrder, "shippingBaseRate", 0)))}
+                      </Text>
+                    </VStack>
+                    <VStack align="start" spacing={0}>
+                      <Text fontSize="xs" color="gray.500" fontWeight="bold" textTransform="uppercase">Customer Shipping Fee</Text>
+                      <Text fontWeight="medium">
+                        {formatINR(safeGet(selectedOrder, "customerShippingFee", safeGet(selectedOrder, "shipping_amount", 0)))} ({String(safeGet(selectedOrder, "shippingProvider", "fixed")).toUpperCase()})
+                      </Text>
+                    </VStack>
+                    <VStack align="start" spacing={0}>
+                      <Text fontSize="xs" color="gray.500" fontWeight="bold" textTransform="uppercase">Actual Courier</Text>
+                      <Text fontWeight="medium">
+                        {safeGet(selectedOrder, "actualCourierName") || safeGet(selectedOrder, "courierName") || "Pending Assignment"}
+                      </Text>
+                    </VStack>
+                    <VStack align="start" spacing={0}>
+                      <Text fontSize="xs" color="gray.500" fontWeight="bold" textTransform="uppercase">Actual Courier Cost</Text>
+                      <Text fontWeight="medium">
+                        {safeGet(selectedOrder, "actualCourierCost") != null
+                          ? formatINR(safeGet(selectedOrder, "actualCourierCost"))
+                          : "—"}
                       </Text>
                     </VStack>
                     <VStack align="start" spacing={0}>
@@ -1836,6 +1878,107 @@ export default function CleanedBilling() {
                       </VStack>
                     )}
                   </SimpleGrid>
+
+                  {safeGet(selectedOrder, "courierReassignedWarning") && (
+                    <Box mt={3} p={2.5} bg="orange.50" border="1px solid" borderColor="orange.200" borderRadius="md" fontSize="xs" color="orange.800">
+                      {selectedOrder.courierReassignedWarning}
+                    </Box>
+                  )}
+
+                  {["confirmed", "processing"].includes(safeGet(selectedOrder, "status", "")) &&
+                    safeGet(selectedOrder, "shippingProvider") === "shiprocket" && (
+                      <Box mt={4} pt={3} borderTop="1px solid" borderColor="gray.100">
+                        <Flex gap={2} align="center" flexWrap="wrap">
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            colorScheme="purple"
+                            isLoading={loadingOrderCouriers}
+                            onClick={async () => {
+                              setLoadingOrderCouriers(true);
+                              try {
+                                const res = await getOrderEligibleCouriers(selectedOrder._id);
+                                const list = res?.data?.eligibleCouriers || [];
+                                setOrderEligibleCouriers(list);
+                                if (list.length === 0) {
+                                  toast({
+                                    title: "No Approved Couriers",
+                                    description: "No admin-approved couriers are serviceable for this destination.",
+                                    status: "warning",
+                                  });
+                                } else if (!selectedOrderCourierId) {
+                                  setSelectedOrderCourierId(String(list[0].courierCompanyId));
+                                }
+                              } catch (err) {
+                                toast({
+                                  title: "Failed to Load Couriers",
+                                  description: err?.message || "Could not fetch eligible couriers",
+                                  status: "error",
+                                });
+                              } finally {
+                                setLoadingOrderCouriers(false);
+                              }
+                            }}
+                          >
+                            Load Approved Couriers
+                          </Button>
+
+                          {orderEligibleCouriers.length > 0 && (
+                            <>
+                              <Select
+                                size="xs"
+                                maxW="280px"
+                                bg="white"
+                                value={selectedOrderCourierId}
+                                onChange={(e) => setSelectedOrderCourierId(e.target.value)}
+                              >
+                                {orderEligibleCouriers.map((c) => (
+                                  <option key={c.courierCompanyId} value={c.courierCompanyId}>
+                                    {c.courierName} — ₹{c.rate}{c.estimatedDeliveryDays ? ` (${c.estimatedDeliveryDays}d)` : ""}
+                                  </option>
+                                ))}
+                              </Select>
+                              <Button
+                                size="xs"
+                                colorScheme="purple"
+                                isLoading={assigningCourier}
+                                onClick={async () => {
+                                  if (!selectedOrderCourierId) return;
+                                  setAssigningCourier(true);
+                                  try {
+                                    const res = await assignOrderCourier(selectedOrder._id, Number(selectedOrderCourierId));
+                                    toast({
+                                      title: "Courier Assigned",
+                                      description: res?.data?.warning || "Approved Shiprocket courier assigned.",
+                                      status: res?.data?.warning ? "warning" : "success",
+                                    });
+                                    await fetchOrders();
+                                  } catch (err) {
+                                    toast({
+                                      title: "Assignment Failed",
+                                      description: err?.message || "Could not assign courier",
+                                      status: "error",
+                                    });
+                                  } finally {
+                                    setAssigningCourier(false);
+                                  }
+                                }}
+                              >
+                                Assign Courier
+                              </Button>
+                            </>
+                          )}
+                        </Flex>
+                        {orderEligibleCouriers.length > 0 &&
+                          selectedOrderCourierId &&
+                          safeGet(selectedOrder, "quotedCourierId") &&
+                          Number(selectedOrderCourierId) !== Number(selectedOrder.quotedCourierId) && (
+                            <Text fontSize="11px" color="orange.700" mt={1.5}>
+                              Warning: Assigning a different courier than quoted ({selectedOrder.quotedCourierName}) records actual courier cost without changing customer's paid shipping fee.
+                            </Text>
+                          )}
+                      </Box>
+                    )}
                 </Box>
 
                 <Flex

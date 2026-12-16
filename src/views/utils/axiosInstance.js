@@ -1414,7 +1414,7 @@ export const getShippingConfig = async () => {
 
 export const getShiprocketStatus = async () => {
   try {
-    const response = await adminAxiosInstance.get("/shipping/status");
+    const response = await adminAxiosInstance.get("/shipping/status", { timeout: 25000 });
     return response.data;
   } catch (error) {
     throw new Error(
@@ -1425,7 +1425,9 @@ export const getShiprocketStatus = async () => {
 
 export const testShippingRate = async (payload) => {
   try {
-    const response = await adminAxiosInstance.post("/shipping/test-quote", payload);
+    const response = await adminAxiosInstance.post("/shipping/test-quote", payload, {
+      timeout: 25000,
+    });
     return response.data;
   } catch (error) {
     throw new Error(
@@ -1436,13 +1438,54 @@ export const testShippingRate = async (payload) => {
 
 export const syncOrderShiprocket = async (orderId, forceRetry = false) => {
   try {
-    const response = await adminAxiosInstance.post(`/shipping/orders/${orderId}/sync`, {
-      forceRetry,
-    });
+    const response = await adminAxiosInstance.post(
+      `/shipping/orders/${orderId}/sync`,
+      { forceRetry },
+      { timeout: 25000 }
+    );
     return response.data;
   } catch (error) {
     throw new Error(
       error?.response?.data?.message || error.message || "Failed to sync order to Shiprocket"
+    );
+  }
+};
+
+export const getShiprocketCouriers = async () => {
+  try {
+    const response = await adminAxiosInstance.get("/shipping/couriers", { timeout: 25000 });
+    return response.data;
+  } catch (error) {
+    throw new Error(
+      error?.response?.data?.message || error.message || "Failed to load Shiprocket couriers"
+    );
+  }
+};
+
+export const getOrderEligibleCouriers = async (orderId) => {
+  try {
+    const response = await adminAxiosInstance.get(`/shipping/orders/${orderId}/couriers`, {
+      timeout: 25000,
+    });
+    return response.data;
+  } catch (error) {
+    throw new Error(
+      error?.response?.data?.message || error.message || "Failed to load serviceable couriers for order"
+    );
+  }
+};
+
+export const assignOrderCourier = async (orderId, courierId) => {
+  try {
+    const response = await adminAxiosInstance.post(
+      `/shipping/orders/${orderId}/assign-courier`,
+      { courierId },
+      { timeout: 25000 }
+    );
+    return response.data;
+  } catch (error) {
+    throw new Error(
+      error?.response?.data?.message || error.message || "Failed to assign courier"
     );
   }
 };
