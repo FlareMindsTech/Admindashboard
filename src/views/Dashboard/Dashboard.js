@@ -43,6 +43,7 @@ import {
   getDashboardProducts,
   getDashboardCategories,
 } from '../utils/axiosInstance';
+import { fetchAllPages, isSale, netAmount } from "../utils/orderHelpers";
 
 // Import your custom Card components
 import Card from "components/Card/Card.js";
@@ -160,7 +161,6 @@ const extractDistrictFromAddress = (order) => {
 
 // Enhanced function to extract category and product information with category mapping
 const extractProductInfo = (item, categoriesMap = {}) => {
-  console.log("Processing item:", item);
 
   // Try different possible category paths
   let categoryId = null;
@@ -207,7 +207,6 @@ const extractProductInfo = (item, categoriesMap = {}) => {
 
   const finalCategoryName = categoryName.charAt(0).toUpperCase() + categoryName.slice(1);
 
-  console.log("Extracted - Category ID:", categoryId, "Category Name:", finalCategoryName, "Product:", productName);
 
   return {
     categoryId: categoryId,
@@ -256,7 +255,6 @@ const processOrdersData = (orders, categories = []) => {
     if (cat.id) categoriesMap[cat.id] = cat.name || 'Unknown Category';
   });
 
-  console.log("Categories map:", categoriesMap);
 
   const districtOrders = {};
   const categoryData = {};
@@ -277,17 +275,13 @@ const processOrdersData = (orders, categories = []) => {
     return baseColors.slice(0, count);
   };
 
-  console.log("Total orders to process:", orders.length);
 
   orders.forEach((order, orderIndex) => {
-    console.log(`Processing order ${orderIndex + 1}:`, order);
 
-    if (order.status && (order.status.toLowerCase() === 'confirmed' ||
-      order.status.toLowerCase() === 'completed' ||
-      order.status.toLowerCase() === 'delivered' ||
-      order.status.toLowerCase() === 'pending')) {
+    // A sale is an order that was paid and not cancelled or fully refunded, at any delivery stage
+    if (isSale(order)) {
       totalOrders++;
-      const orderAmount = order.totalAmount || order.price || order.total_amount || 0;
+      const orderAmount = netAmount(order);
       totalRevenue += orderAmount;
 
       // Process district data
@@ -303,14 +297,12 @@ const processOrdersData = (orders, categories = []) => {
       const processItemArray = (items, source) => {
         if (!items || !Array.isArray(items)) return;
 
-        console.log(`Found ${items.length} items in ${source}:`, items);
 
         items.forEach((item, itemIndex) => {
           hasItems = true;
           const { categoryId, category, productName, price, quantity } = extractProductInfo(item, categoriesMap);
           const itemAmount = price * quantity;
 
-          console.log(`Item ${itemIndex + 1}:`, { categoryId, category, productName, price, quantity, itemAmount });
 
           // Category data - now using category name instead of ID
           if (!categoryData[category]) {
@@ -368,13 +360,11 @@ const processOrdersData = (orders, categories = []) => {
 
       // If no items found, try to find any array that might contain items
       if (!hasItems) {
-        console.log("No standard item arrays found, searching for any array...");
         Object.keys(order).forEach(key => {
           if (Array.isArray(order[key]) && order[key].length > 0) {
             const firstItem = order[key][0];
             // Check if this looks like an item (has price, quantity, or name)
             if (firstItem && (firstItem.price !== undefined || firstItem.quantity !== undefined || firstItem.name)) {
-              console.log(`Found potential items array in key: ${key}`, order[key]);
               processItemArray(order[key], key);
             }
           }
@@ -383,7 +373,6 @@ const processOrdersData = (orders, categories = []) => {
 
       // If still no items, create a generic entry from order data
       if (!hasItems) {
-        console.log("No items found, creating generic entry from order data");
         const orderCategoryId = order.category;
         let categoryName = 'general';
 
@@ -478,9 +467,6 @@ const processOrdersData = (orders, categories = []) => {
     }
   });
 
-  console.log("Processed category data:", categoryData);
-  console.log("Processed product data:", productData);
-  console.log("Monthly product sales:", monthlyProductSales);
 
   // Process districts data
   const districts = Object.keys(districtOrders)
@@ -567,9 +553,6 @@ const processOrdersData = (orders, categories = []) => {
     categories: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
   };
 
-  console.log("Final category stats:", categoryStats);
-  console.log("Final product stats:", productStats);
-  console.log("Line chart data:", lineChartData);
 
   return {
     totalOrders,
@@ -1380,7 +1363,6 @@ export default function EcommerceDashboard() {
 
   const fetchCategoriesData = async () => {
     try {
-      console.log("Fetching categories data...");
       const response = await getAllCategories();
 
       let categoriesData = [];
@@ -1398,7 +1380,6 @@ export default function EcommerceDashboard() {
         }
       }
 
-      console.log("Categories data:", categoriesData);
       if (isMountedRef.current) setCategories(categoriesData);
       return categoriesData;
     } catch (err) {
@@ -1414,10 +1395,7 @@ export default function EcommerceDashboard() {
 
       let usedLegacyFallback = false;
       try {
-        const enableServerAggregation =
-          process.env.REACT_APP_ENABLE_DASHBOARD_AGGREGATION === "true";
-
-        if (!enableServerAggregation || aggregationEndpointUnsupported) {
+        if (aggregationEndpointUnsupported) {
           const notSupportedErr = new Error("Aggregation endpoint disabled or unsupported");
           notSupportedErr.response = { status: 404 };
           throw notSupportedErr;
@@ -1491,7 +1469,7 @@ export default function EcommerceDashboard() {
           : Array(12).fill(0);
 
         setOrderData({
-          totalOrders: s.totalOrders || 0,
+          totalOrders: s.paidOrders ?? s.totalOrders ?? 0,
           totalRevenue: s.totalRevenue || 0,
           districts,
           topDistricts: districts.slice(0, 5),
@@ -1509,17 +1487,8 @@ export default function EcommerceDashboard() {
         if (aggErr?.response?.status === 404 || aggErr?.response?.status === 501) {
           aggregationEndpointUnsupported = true;
           usedLegacyFallback = true;
-          const response = await getAllOrders({ limit: 500 });
+          const orders = await fetchAllPages(getAllOrders, "orders");
           if (!isMountedRef.current) return;
-
-          let orders = [];
-          if (Array.isArray(response)) orders = response;
-          else if (response && Array.isArray(response.orders)) orders = response.orders;
-          else if (response && Array.isArray(response.data)) orders = response.data;
-          else {
-            const maybeArray = Object.values(response || {}).find((v) => Array.isArray(v));
-            if (Array.isArray(maybeArray)) orders = maybeArray;
-          }
 
           const processedData = processOrdersData(orders, categoriesData);
           if (isMountedRef.current) setOrderData(processedData);

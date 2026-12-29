@@ -1862,12 +1862,15 @@ export default function ProductManagement({ initialView = "categories" }) {
             size: getVariantSizes(variant.size),
             price: Number(variant.price),
             stock: Number(variant.stock),
+            // Lets the server keep sales made while this form was open
+            ...(variant._id && Number.isInteger(variant.originalStock) ? { originalStock: variant.originalStock } : {}),
             sku: variant.sku || `SKU-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
           };
         }),
       };
 
       let response;
+      const failedImages = [];
       if (selectedProduct) {
         response = await updateProducts(selectedProduct._id, productData);
 
@@ -1879,6 +1882,7 @@ export default function ProductManagement({ initialView = "categories" }) {
                 await uploadProductImage(selectedProduct._id, img.file);
               } catch (imgError) {
                 console.error("Image upload failed:", imgError);
+                failedImages.push(imgError?.message);
               }
             }
           }
@@ -1906,6 +1910,7 @@ export default function ProductManagement({ initialView = "categories" }) {
                 await uploadProductImage(createdProduct._id, img.file);
               } catch (imgError) {
                 console.error("Image upload failed:", imgError);
+                failedImages.push(imgError?.message);
               }
             }
           }
@@ -1918,6 +1923,16 @@ export default function ProductManagement({ initialView = "categories" }) {
             : `"${productData.name}" added successfully.`,
           status: usingColorFallback ? "warning" : "success",
           duration: usingColorFallback ? 6000 : 3000,
+          isClosable: true,
+        });
+      }
+
+      if (failedImages.length > 0) {
+        toast({
+          title: `${failedImages.length} photo${failedImages.length > 1 ? "s" : ""} not uploaded`,
+          description: `The product was saved. Open it again to add the photos. ${failedImages[0] || ""}`,
+          status: "error",
+          duration: 10000,
           isClosable: true,
         });
       }
@@ -1993,6 +2008,7 @@ export default function ProductManagement({ initialView = "categories" }) {
           size: sizes,
           price: variant.price ?? '',
           stock: variant.stock ?? '',
+          originalStock: variant.stock,
           sku: variant.sku || `SKU-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
         };
       }));

@@ -63,6 +63,10 @@ import {
 } from "../utils/axiosInstance";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import OrderActions from "./OrderActions";
+import {
+  fetchAllPages, itemLabel, itemName as getItemName, itemOptions, itemQty, itemsSummary, localDay, netAmount, shipTo, totalLines,
+} from "../utils/orderHelpers";
 import logo from "../../assets/img/Aadvi-logo.png";
 
 // Lightweight presentational Glass Card components so this file is self-contained.
@@ -103,7 +107,7 @@ const formatINR = (value) => {
   const num = Number(value);
   if (!Number.isFinite(num)) return "₹0";
   try {
-    return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(num);
+    return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: Number.isInteger(num) ? 0 : 2, maximumFractionDigits: 2 }).format(num);
   } catch {
     return `₹${num}`;
   }
@@ -199,6 +203,7 @@ const ORDER_STATUS_OPTIONS = [
   "pending_payment",
   "pending",
   "confirmed",
+  "processing",
   "packed",
   "shipped",
   "out-for-delivery",
@@ -210,18 +215,10 @@ const ORDER_STATUS_OPTIONS = [
   "refunded",
 ];
 const SHIPMENT_STATUS_OPTIONS = ["pending", "packed", "shipped", "out-for-delivery", "delivered"];
-const MAIN_ORDER_STATUS_OPTIONS = [
-  "pending_payment",
-  "pending",
-  "confirmed",
-  "shipped",
-  "delivered",
-  "cancelled",
-  "expired",
-  "returned",
-  "partially_refunded",
-  "refunded",
-];
+// Cancelled, expired and refunded are results of an action, so they cannot be picked by hand
+const MAIN_ORDER_STATUS_OPTIONS = ["confirmed", "processing", "shipped", "delivered", "returned"];
+const statusLabel = (status) =>
+  String(status || "").split(/[-_]/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
 
 /** Main component **/
 export default function CleanedBilling() {
@@ -268,7 +265,6 @@ export default function CleanedBilling() {
   const [paymentMethodFilter, setPaymentMethodFilter] = useState("all");
   const [paymentStatusFilter, setPaymentStatusFilter] = useState("all");
   const [paymentDatePreset, setPaymentDatePreset] = useState("all");
-  const [shipmentDate, setShipmentDate] = useState("");
   const [orderStatus, setOrderStatus] = useState("");
   const [shipmentStatusState, setShipmentStatusState] = useState("");
   const [courierName, setCourierName] = useState("");
@@ -304,7 +300,7 @@ export default function CleanedBilling() {
 
   const searchRef = useRef(null);
 
-  const today = new Date().toISOString().split("T")[0];
+  const today = localDay(new Date());
 
   // Responsive detection
   const isMobile = useBreakpointValue({ base: true, md: false });
@@ -329,15 +325,7 @@ export default function CleanedBilling() {
     setIsLoading(true);
     setFetchError(null);
     try {
-      const res = await getAllOrders({ limit: 500 });
-      if (Array.isArray(res)) setOrders(res);
-      else if (res && Array.isArray(res.orders)) setOrders(res.orders);
-      else if (res && Array.isArray(res.data)) setOrders(res.data);
-      else {
-        const maybeArray = Object.values(res || {}).find((v) => Array.isArray(v));
-        if (Array.isArray(maybeArray)) setOrders(maybeArray);
-        else setOrders([]);
-      }
+      setOrders(await fetchAllPages(getAllOrders, "orders"));
     } catch (err) {
       console.error("Error fetching orders:", err);
       setFetchError(err?.message || "Unknown error");
@@ -364,7 +352,7 @@ export default function CleanedBilling() {
       if (exportDate) {
         const createdAt = safeGet(o, "createdAt", null);
         if (!createdAt) return false;
-        const orderDay = new Date(createdAt).toISOString().split("T")[0];
+        const orderDay = localDay(createdAt);
         if (orderDay !== exportDate) return false;
       }
 
@@ -384,7 +372,7 @@ export default function CleanedBilling() {
       const userId = (safeGet(o, "user._id", "") || "").toString().toLowerCase();
       const city = (safeGet(o, "address.city", "") || "").toString().toLowerCase();
       const pincode = (safeGet(o, "address.pincode", "") || "").toString().toLowerCase();
-      const itemNames = (safeGet(o, "orderItems", []) || []).map((it) => `${safeGet(it, "name", "")}`).join(" ").toLowerCase();
+      const itemNames = itemsSummary(o, " ").toLowerCase();
 
       return (
         id.includes(q) ||
@@ -405,8 +393,8 @@ export default function CleanedBilling() {
       // Date-specific filter
       if (exportDate) {
         let createdDay = null;
-        if (safeGet(p, "createdAt", null)) createdDay = new Date(safeGet(p, "createdAt")).toISOString().split("T")[0];
-        else if (safeGet(p, "orderRef.createdAt", null)) createdDay = new Date(safeGet(p, "orderRef.createdAt")).toISOString().split("T")[0];
+        if (safeGet(p, "createdAt", null)) createdDay = localDay(safeGet(p, "createdAt"));
+        else if (safeGet(p, "orderRef.createdAt", null)) createdDay = localDay(safeGet(p, "orderRef.createdAt"));
 
         if (createdDay !== exportDate) return false;
       }
@@ -461,21 +449,12 @@ export default function CleanedBilling() {
     setSelectedOrder(order);
     setOrderStatus(safeGet(order, "status", "pending"));
     setShipmentStatusState(safeGet(order, "shipmentStatus", "pending"));
-    setShipmentDate(safeGet(order, "ShipingDate", ""));
     setCourierName(safeGet(order, "courierName", ""));
     setTrackingId(safeGet(order, "trackingId", ""));
 
     // Format expectedDelivery for date input (YYYY-MM-DD)
     const rawExpectedDate = safeGet(order, "expectedDelivery", "");
-    if (rawExpectedDate) {
-      try {
-        setExpectedDelivery(new Date(rawExpectedDate).toISOString().split('T')[0]);
-      } catch (e) {
-        setExpectedDelivery("");
-      }
-    } else {
-      setExpectedDelivery("");
-    }
+    setExpectedDelivery(localDay(rawExpectedDate));
 
     setIsModalOpen(true);
   };
@@ -501,7 +480,7 @@ export default function CleanedBilling() {
     return (filteredOrders || []).map((o) => ({
       orderId: safeGet(o, "_id", ""),
       email: safeGet(o, "user.email", ""),
-      items: (safeGet(o, "orderItems", []) || []).map((it) => `${safeGet(it, "name", "")} x${safeGet(it, "qty", 1)}`).join("; "),
+      items: itemsSummary(o),
       amount: safeGet(o, "total_amount", 0),
       status: safeGet(o, "status", ""),
       createdAt: safeGet(o, "createdAt", ""),
@@ -521,22 +500,34 @@ export default function CleanedBilling() {
   };
 
   // Enhanced status update handler
-  const handleUpdateStatusAndDate = async () => {
+  const handleUpdateStatusAndDate = async (override = {}) => {
     try {
       const orderId = safeGet(selectedOrder, "_id");
       if (!orderId) return;
 
-      setIsLoading(true);
-
-      const updateData = {
+      // Send only what changed, so an old screen does not undo a newer change
+      const saved = {
+        status: safeGet(selectedOrder, "status", "pending"),
+        shipmentStatus: safeGet(selectedOrder, "shipmentStatus", "pending"),
+        courierName: safeGet(selectedOrder, "courierName", ""),
+        trackingId: safeGet(selectedOrder, "trackingId", ""),
+        expectedDelivery: localDay(safeGet(selectedOrder, "expectedDelivery", "")),
+      };
+      const next = {
         status: orderStatus,
         shipmentStatus: shipmentStatusState,
+        courierName,
+        trackingId,
+        expectedDelivery,
+        ...override,
       };
+      const updateData = Object.fromEntries(Object.entries(next).filter(([key, value]) => value !== saved[key]));
+      if (Object.keys(updateData).length === 0) {
+        toast({ title: "Nothing to save", status: "info", duration: 2000, isClosable: true });
+        return;
+      }
 
-      if (shipmentDate) updateData.ShipingDate = shipmentDate;
-      if (courierName) updateData.courierName = courierName;
-      if (trackingId) updateData.trackingId = trackingId;
-      if (expectedDelivery) updateData.expectedDelivery = expectedDelivery;
+      setIsLoading(true);
 
       await updateOrders(orderId, updateData);
 
@@ -581,7 +572,7 @@ export default function CleanedBilling() {
       const filteredOrdersForDate = orders.filter((o) => {
         const createdAt = safeGet(o, "createdAt", null);
         if (!createdAt) return false;
-        const orderDay = new Date(createdAt).toISOString().split("T")[0];
+        const orderDay = localDay(createdAt);
         return orderDay === exportDate;
       });
 
@@ -599,7 +590,7 @@ export default function CleanedBilling() {
       const rows = filteredOrdersForDate.map((o) => ({
         orderId: safeGet(o, "_id", ""),
         email: safeGet(o, "user.email", ""),
-        items: (safeGet(o, "orderItems", []) || []).map((it) => `${safeGet(it, "name", "")} x${safeGet(it, "qty", 1)}`).join("; "),
+        items: itemsSummary(o),
         amount: safeGet(o, "total_amount", 0),
         status: safeGet(o, "status", ""),
         createdAt: safeGet(o, "createdAt", ""),
@@ -609,8 +600,8 @@ export default function CleanedBilling() {
     } else {
       const filteredPaymentsForDate = payments.filter((p) => {
         let createdAt = null;
-        if (safeGet(p, "createdAt", null)) createdAt = new Date(safeGet(p, "createdAt")).toISOString().split("T")[0];
-        else if (safeGet(p, "orderRef.createdAt", null)) createdAt = new Date(safeGet(p, "orderRef.createdAt")).toISOString().split("T")[0];
+        if (safeGet(p, "createdAt", null)) createdAt = localDay(safeGet(p, "createdAt"));
+        else if (safeGet(p, "orderRef.createdAt", null)) createdAt = localDay(safeGet(p, "orderRef.createdAt"));
         return createdAt === exportDate;
       });
 
@@ -677,7 +668,7 @@ export default function CleanedBilling() {
       const filteredOrdersForDate = orders.filter((o) => {
         const createdAt = safeGet(o, "createdAt", null);
         if (!createdAt) return false;
-        const orderDay = new Date(createdAt).toISOString().split("T")[0];
+        const orderDay = localDay(createdAt);
         return orderDay === exportDate;
       });
 
@@ -695,7 +686,7 @@ export default function CleanedBilling() {
       const tableRows = filteredOrdersForDate.map((o) => [
         safeGet(o, "_id", "").slice(-8),
         safeGet(o, "user.email", ""),
-        (safeGet(o, "orderItems", []) || []).map((it) => `${safeGet(it, "name", "")} x${safeGet(it, "qty", 1)}`).join("\n"),
+        itemsSummary(o, "\n"),
         formatINR(safeGet(o, "total_amount", 0)).replace("₹", "Rs. "),
         safeGet(o, "status", "").toUpperCase(),
       ]);
@@ -716,8 +707,8 @@ export default function CleanedBilling() {
     } else {
       const filteredPaymentsForDate = payments.filter((p) => {
         let createdAt = null;
-        if (safeGet(p, "createdAt", null)) createdAt = new Date(safeGet(p, "createdAt")).toISOString().split("T")[0];
-        else if (safeGet(p, "orderRef.createdAt", null)) createdAt = new Date(safeGet(p, "orderRef.createdAt")).toISOString().split("T")[0];
+        if (safeGet(p, "createdAt", null)) createdAt = localDay(safeGet(p, "createdAt"));
+        else if (safeGet(p, "orderRef.createdAt", null)) createdAt = localDay(safeGet(p, "orderRef.createdAt"));
         return createdAt === exportDate;
       });
 
@@ -764,32 +755,36 @@ export default function CleanedBilling() {
   const Print_Bill = () => {
     if (!selectedOrder) return;
 
-    const doc = new jsPDF({
-      unit: "mm",
-      format: [80, 150] // Reduced height to 150mm
-    });
-
+    const money = (value) => formatINR(value).replace("₹", "Rs. ");
     const orderId = safeGet(selectedOrder, "_id", "—");
     const date = new Date(safeGet(selectedOrder, "createdAt", Date.now())).toLocaleString();
     const items = safeGet(selectedOrder, "orderItems", []);
-    const totalAmount = formatINR(safeGet(selectedOrder, "total_amount", 0)).replace("₹", "Rs. ");
-    const customerEmail = safeGet(selectedOrder, "user.email", "—");
+    const to = shipTo(selectedOrder);
 
-    const addr = safeGet(selectedOrder, "address", {});
-    const customerAddr = [
-      safeGet(addr, "street", ""),
-      safeGet(addr, "city", ""),
-      safeGet(addr, "state", ""),
-      safeGet(addr, "pincode", "")
-    ].filter(Boolean).join(", ");
+    // Measure first, so a long order gets a longer receipt instead of being cut off
+    const ruler = new jsPDF({ unit: "mm", format: [80, 150] });
+    ruler.setFont("courier", "normal");
+    ruler.setFontSize(8);
+    const toLines = [to.name, to.phone && `Phone: ${to.phone}`, to.text]
+      .filter(Boolean)
+      .flatMap((line) => ruler.splitTextToSize(line, 70));
+    const itemLines = items.map((item) => ({
+      text: ruler.splitTextToSize(`${itemLabel(item)} x${itemQty(item)}`, 48),
+      price: money(safeGet(item, "price", 0) * itemQty(item)),
+    }));
+    const extras = totalLines(selectedOrder);
+    const height =
+      66 + toLines.length * 4 + 9 + itemLines.reduce((sum, l) => sum + l.text.length * 4 + 1, 0) + extras.length * 4 + 34;
+    const doc = new jsPDF({ unit: "mm", format: [80, Math.max(150, height)] });
 
     // Add Logo - Smaller size
     try {
       doc.addImage(logo, 'PNG', 30, 2, 20, 20);
     } catch (e) {
-      console.log("Logo failed to load for PDF", e);
+      console.error("Logo failed to load for PDF", e);
     }
 
+    const rule = (y) => doc.text("-".repeat(41), 5, y);
     doc.setFont("courier", "bold");
     doc.setFontSize(12);
     doc.text("LABEL AADVI", 40, 25, { align: "center" });
@@ -798,42 +793,40 @@ export default function CleanedBilling() {
     doc.setFont("courier", "normal");
     doc.text(`Order: ${orderId.slice(-10)}`, 5, 32);
     doc.text(`Date: ${date}`, 5, 36);
-    doc.text("------------------------------------------", 5, 40);
+    rule(40);
 
     doc.setFont("courier", "bold");
     doc.text("From:", 5, 45);
     doc.setFont("courier", "normal");
     doc.text("Label Aadvi, Palladam, TN 641664", 5, 49);
     doc.text("Phone: +91 8807427126", 5, 53);
-    doc.text("------------------------------------------", 5, 57);
+    rule(57);
 
     doc.setFont("courier", "bold");
     doc.text("To:", 5, 62);
     doc.setFont("courier", "normal");
-    const splitAddr = doc.splitTextToSize(customerAddr, 70);
-    doc.text(customerEmail, 5, 66);
-    doc.text(splitAddr, 5, 70);
+    doc.text(toLines, 5, 66, { lineHeightFactor: 1.42 });
 
-    const addrHeight = (splitAddr.length * 4) + 72;
-    doc.text("------------------------------------------", 5, addrHeight);
-
-    let currentY = addrHeight + 5;
-    items.forEach((item) => {
-      const itemName = item.name || safeGet(item, "product.name", "Item");
-      const qty = item.qty || item.quantity || 1;
-      const price = formatINR(safeGet(item, "price", 0) * qty).replace("₹", "Rs. ");
-
-      const wrappedName = doc.splitTextToSize(`${itemName} x${qty}`, 55);
-      doc.text(wrappedName, 5, currentY);
+    let currentY = 66 + toLines.length * 4;
+    rule(currentY);
+    currentY += 5;
+    itemLines.forEach(({ text, price }) => {
+      doc.text(text, 5, currentY, { lineHeightFactor: 1.42 });
       doc.text(price, 75, currentY, { align: "right" });
-      currentY += (wrappedName.length * 4);
+      currentY += text.length * 4 + 1;
     });
 
-    doc.text("------------------------------------------", 5, currentY);
-    currentY += 6;
+    rule(currentY);
+    currentY += 5;
+    extras.forEach(([label, value]) => {
+      doc.text(label, 5, currentY);
+      doc.text(`${value < 0 ? "-" : ""}${money(Math.abs(value))}`, 75, currentY, { align: "right" });
+      currentY += 4;
+    });
+    currentY += 2;
     doc.setFont("courier", "bold");
     doc.setFontSize(9);
-    doc.text(`Total: ${totalAmount}`, 75, currentY, { align: "right" });
+    doc.text(`Total: ${money(netAmount(selectedOrder))}`, 75, currentY, { align: "right" });
 
     currentY += 10;
     doc.setFontSize(7);
@@ -897,45 +890,29 @@ export default function CleanedBilling() {
     doc.line(20, 78, 190, 78);
 
     // Bill To & Ship To
-    const addr = safeGet(selectedOrder, "address", {});
-    const customerEmail = safeGet(selectedOrder, "user.email", "—");
-    const fullAddr = [
-      safeGet(addr, "street", ""),
-      safeGet(addr, "city", ""),
-      safeGet(addr, "state", ""),
-      safeGet(addr, "pincode", "")
-    ].filter(Boolean).join(", ");
+    const to = shipTo(selectedOrder);
+    const fullAddr = [to.text, to.phone && `Phone: ${to.phone}`].filter(Boolean).join("\n");
 
     doc.setFont("helvetica", "bold");
     doc.text("Bill To:", 20, 95);
     doc.text("Ship To:", 110, 95);
 
     doc.setFont("helvetica", "normal");
-    doc.text(customerEmail, 20, 102);
+    doc.text(to.name, 20, 102);
     const splitAddrBill = doc.splitTextToSize(fullAddr, 80);
     doc.text(splitAddrBill, 20, 108);
 
-    doc.text(customerEmail, 110, 102);
+    doc.text(to.name, 110, 102);
     const splitAddrShip = doc.splitTextToSize(fullAddr, 80);
     doc.text(splitAddrShip, 110, 108);
 
     // Items Table
     const items = safeGet(selectedOrder, "orderItems", []).map((it, idx) => {
-      const itemName = it.name ||
-        safeGet(it, "product.name") ||
-        safeGet(it, "productId.name") ||
-        it.productName ||
-        it.description ||
-        "Unnamed Item";
-
-      return [
-        idx + 1,
-        itemName,
-        it.qty || it.quantity || 1
-      ];
+      const options = [itemOptions(it), it.sku && `SKU: ${it.sku}`].filter(Boolean).join(", ");
+      return [idx + 1, options ? `${getItemName(it)}\n${options}` : getItemName(it), itemQty(it)];
     });
 
-    const totalItems = safeGet(selectedOrder, "orderItems", []).reduce((sum, it) => sum + (it.qty || it.quantity || 1), 0);
+    const totalItems = safeGet(selectedOrder, "orderItems", []).reduce((sum, it) => sum + itemQty(it), 0);
 
     autoTable(doc, {
       startY: 135,
@@ -1015,16 +992,8 @@ export default function CleanedBilling() {
       doc.setFontSize(10);
       doc.text(`Email: ${safeGet(order, "user.email", "—")}`, 20, 57);
 
-      const addr = safeGet(order, "address", {});
-      const fullAddr = [
-        safeGet(addr, "street", ""),
-        safeGet(addr, "city", ""),
-        safeGet(addr, "state", ""),
-        safeGet(addr, "pincode", ""),
-        safeGet(addr, "country", "")
-      ].filter(Boolean).join(", ");
-
-      const splitAddr = doc.splitTextToSize(`Address: ${fullAddr}`, 170);
+      const to = shipTo(order);
+      const splitAddr = doc.splitTextToSize(`Ship to: ${[to.name, to.phone, to.text].filter(Boolean).join(", ")}`, 170);
       doc.text(splitAddr, 20, 64);
 
       let yPos = 80;
@@ -1037,9 +1006,9 @@ export default function CleanedBilling() {
 
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
-        const itemName = item.name || safeGet(item, "product.name", "Unnamed Product");
-        const itemImg = item.image || safeGet(item, "product.images.0.url");
-        const itemQty = item.qty || item.quantity || 1;
+        const itemName = getItemName(item);
+        const itemImg = item.productImage || item.image || safeGet(item, "product.images.0.url");
+        const qty = itemQty(item);
         const itemPrice = item.price || 0;
 
         // Add a line between items
@@ -1082,12 +1051,12 @@ export default function CleanedBilling() {
         doc.setFont("helvetica", "normal");
         doc.setFontSize(10);
         doc.setTextColor(80, 80, 80);
-        doc.text(`Quantity: ${itemQty}`, 55, yPos + 12);
+        doc.text([itemOptions(item), `Quantity: ${qty}`].filter(Boolean).join("   "), 55, yPos + 12);
         doc.text(`Unit Price: ${formatINR(itemPrice).replace("₹", "Rs. ")}`, 55, yPos + 19);
 
         doc.setFont("helvetica", "bold");
         doc.setTextColor(0, 0, 0);
-        doc.text(`Subtotal: ${formatINR(itemPrice * itemQty).replace("₹", "Rs. ")}`, 55, yPos + 26);
+        doc.text(`Subtotal: ${formatINR(itemPrice * qty).replace("₹", "Rs. ")}`, 55, yPos + 26);
 
         yPos += 40;
 
@@ -1101,13 +1070,26 @@ export default function CleanedBilling() {
       doc.setDrawColor(primaryColor[0], primaryColor[1], primaryColor[2]);
       doc.setLineWidth(0.5);
       doc.line(20, yPos, 190, yPos);
-      yPos += 10;
+      yPos += 8;
+
+      if (yPos > 235) {
+        doc.addPage();
+        yPos = 30;
+      }
+      doc.setFontSize(10);
+      doc.setFont("helvetica", "normal");
+      totalLines(order).forEach(([label, value]) => {
+        doc.text(label, 130, yPos);
+        doc.text(`${value < 0 ? "-" : ""}${formatINR(Math.abs(value)).replace("₹", "Rs. ")}`, 190, yPos, { align: "right" });
+        yPos += 6;
+      });
+      yPos += 3;
 
       doc.setFontSize(14);
       doc.setFont("helvetica", "bold");
       doc.text("Total Amount:", 130, yPos);
       doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
-      doc.text(formatINR(safeGet(order, "total_amount", 0)).replace("₹", "Rs. "), 190, yPos, { align: "right" });
+      doc.text(formatINR(netAmount(order)).replace("₹", "Rs. "), 190, yPos, { align: "right" });
 
       // Footer
       doc.setFontSize(10);
@@ -1140,116 +1122,6 @@ export default function CleanedBilling() {
 
 
   // handleUpdateStatusAndDate handles most status updates now
-
-  const handlePrint = () => {
-    if (!selectedOrder) return;
-
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) {
-      toast({
-        title: "Error",
-        description: "Please allow popups to print the bill.",
-        status: "error",
-        duration: 3000,
-        isClosable: true,
-      });
-      return;
-    }
-
-    const orderId = safeGet(selectedOrder, "_id", "—");
-    const date = new Date(safeGet(selectedOrder, "createdAt", Date.now())).toLocaleString();
-    const customerEmail = safeGet(selectedOrder, "user.email", "—");
-    const items = safeGet(selectedOrder, "orderItems", []);
-    const total = formatINR(safeGet(selectedOrder, "total_amount", 0));
-
-    const address = safeGet(selectedOrder, "address", {});
-    const customerName =
-      safeGet(selectedOrder, "user.name", "") ||
-      `${safeGet(selectedOrder, "user.firstName", "")} ${safeGet(selectedOrder, "user.lastName", "")}`.trim() ||
-      "Customer";
-    const customerPhone = safeGet(selectedOrder, "user.phone", "");
-
-    // Mini bill CSS for thermal printers (approx 80mm / 300px width)
-    const styles = `
-      <style>
-        body { font-family: 'Courier New', Courier, monospace; width: 300px; margin: 0 auto; padding: 10px; color: #000; font-size: 14px; }
-        .header { text-align: center; border-bottom: 1px dashed #000; padding-bottom: 10px; margin-bottom: 10px; display: flex; flex-direction: column; align-items: center; }
-        .logo { max-width: 150px; margin-bottom: 10px; }
-        .title { font-size: 1.4em; font-weight: bold; margin-bottom: 5px; }
-        .info { font-size: 1em; margin-bottom: 3px; width: 100%; text-align: left; }
-        .address-section { margin-bottom: 10px; border-bottom: 1px dashed #000; padding-bottom: 10px; text-align: left; }
-        .address-title { font-weight: bold; font-size: 1.1em; margin-bottom: 3px; }
-        .address-text { font-weight: bold; font-size: 1em; line-height: 1.2; }
-        .items { border-bottom: 1px dashed #000; padding-bottom: 10px; margin-bottom: 10px; }
-        .item { display: flex; justify-content: space-between; font-size: 1em; margin-bottom: 5px; }
-        .item-name { flex: 1; padding-right: 10px; text-align: left; }
-        .item-price { white-space: nowrap; text-align: right; }
-        .total { font-weight: bold; text-align: right; font-size: 1.2em; margin-top: 5px; }
-        .footer { margin-top: 20px; text-align: center; font-size: 0.8em; }
-      </style>
-    `;
-
-    const itemsHtml = items.map(item => `
-      <div class="item">
-        <span class="item-name">${safeGet(item, "product.name", "Item")} x${safeGet(item, "quantity", 1)}</span>
-        <span class="item-price">${formatINR(safeGet(item, "price", 0) * safeGet(item, "quantity", 1))}</span>
-      </div>
-    `).join("");
-
-    const htmlContent = `
-      <html>
-        <head>
-          <title>Bill - ${orderId}</title>
-          ${styles}
-        </head>
-        <body>
-          <div class="header">
-            <img src="${logo}" alt="Label Aadvi" class="logo" />
-            <div class="title">LABEL AADVI</div>
-            <div class="info">Order: ${orderId}</div>
-            <div class="info">Date: ${date}</div>
-          </div>
-
-          <div class="address-section">
-            <div class="address-title">From:</div>
-            <div class="address-text">
-              Label Aadvi<br/>
-              Address: No.1, near Thangalakshmi Jewellery, Palladam, Tamil Nadu 641664<br/>
-              Phone: +91 8807427126
-            </div>
-          </div>
-
-          <div class="address-section">
-            <div class="address-title">To:</div>
-            <div class="address-text">
-              ${customerEmail}<br/> Address:
-              ${safeGet(address, "street", "")} ${safeGet(address, "city", "")}<br/>
-              ${safeGet(address, "state", "")} - ${safeGet(address, "pincode", "")}<br/>
-              ${safeGet(address, "country", "")}
-            </div>
-          </div>
-
-          <div class="items">
-            ${itemsHtml}
-          </div>
-          <div class="total">
-            Total: ${total}
-          </div>
-          <div class="footer">
-            Thank you for shopping with us!
-          </div>
-        </body>
-      </html>
-    `;
-
-    printWindow.document.write(htmlContent);
-    printWindow.document.close();
-
-    // Print after a short delay to ensure rendering
-    setTimeout(() => {
-      printWindow.print();
-    }, 500);
-  };
 
   useEffect(() => {
     if (currentView === "orders") {
@@ -1744,9 +1616,9 @@ export default function CleanedBilling() {
                   <Text fontSize="lg" fontWeight="semibold" mb={4}>Order Items</Text>
                   <VStack spacing={3} align="stretch">
                     {(safeGet(selectedOrder, "orderItems", []) || []).map((item, index) => {
-                      const itemName = item.name || safeGet(item, "product.name", "Unnamed");
-                      const itemImg = item.image || safeGet(item, "product.images.0.url");
-                      const itemQty = item.qty || item.quantity || 1;
+                      const itemName = getItemName(item);
+                      const itemImg = item.productImage || item.image || safeGet(item, "product.images.0.url");
+                      const qty = itemQty(item);
                       const itemPrice = item.price || 0;
 
                       return (
@@ -1759,10 +1631,13 @@ export default function CleanedBilling() {
                             )}
                             <VStack align="start" spacing={0}>
                               <Text fontWeight="medium">{itemName}</Text>
-                              <Text fontSize="sm" color="gray.600">₹{itemPrice} × {itemQty}</Text>
+                              {itemOptions(item) && (
+                                <Text fontSize="sm" fontWeight="semibold" color="gray.800">{itemOptions(item)}</Text>
+                              )}
+                              <Text fontSize="sm" color="gray.600">₹{itemPrice} × {qty}</Text>
                             </VStack>
                           </HStack>
-                          <Text fontWeight="bold" fontSize="lg">₹{(itemPrice * itemQty).toLocaleString()}</Text>
+                          <Text fontWeight="bold" fontSize="lg">{formatINR(itemPrice * qty)}</Text>
                         </HStack>
                       );
                     })}
@@ -1770,11 +1645,25 @@ export default function CleanedBilling() {
                 </Box>
 
                 <Box bg={`${customColor}05`} p={4} borderRadius="lg">
+                  {totalLines(selectedOrder).map(([label, value]) => (
+                    <HStack key={label} justify="space-between">
+                      <Text fontSize="sm" color="gray.600">{label}</Text>
+                      <Text fontSize="sm" color="gray.600">{value < 0 ? "-" : ""}{formatINR(Math.abs(value))}</Text>
+                    </HStack>
+                  ))}
                   <HStack justify="space-between">
                     <Text fontSize="xl" fontWeight="bold">Total Amount</Text>
-                    <Text fontSize="2xl" fontWeight="bold" color={customColor}>{formatINR(safeGet(selectedOrder, "total_amount", 0))}</Text>
+                    <Text fontSize="2xl" fontWeight="bold" color={customColor}>{formatINR(netAmount(selectedOrder))}</Text>
                   </HStack>
                 </Box>
+
+                <OrderActions
+                  order={selectedOrder}
+                  onDone={async () => {
+                    await fetchOrders();
+                    closeModal();
+                  }}
+                />
 
                 <Box p={4} border="1px solid" borderColor="gray.100" borderRadius="xl">
                   <Flex justify="space-between" align="center" flexWrap="wrap" gap={2} mb={3}>
@@ -1998,9 +1887,9 @@ export default function CleanedBilling() {
                         bg="white"
                         size="md"
                       >
-                        {MAIN_ORDER_STATUS_OPTIONS.map(opt => (
+                        {[...new Set([safeGet(selectedOrder, "status", "pending"), ...MAIN_ORDER_STATUS_OPTIONS])].map(opt => (
                           <option key={opt} value={opt}>
-                            {opt.charAt(0).toUpperCase() + opt.slice(1)}
+                            {statusLabel(opt)}
                           </option>
                         ))}
                       </Select>
@@ -2020,17 +1909,6 @@ export default function CleanedBilling() {
                           </option>
                         ))}
                       </Select>
-                    </VStack>
-
-                    <VStack align="start" spacing={1}>
-                      <Text fontWeight="bold" fontSize="xs" color="gray.500">Shipping Date:</Text>
-                      <Input
-                        type="date"
-                        value={shipmentDate}
-                        onChange={(e) => setShipmentDate(e.target.value)}
-                        bg="white"
-                        size="md"
-                      />
                     </VStack>
 
                     <VStack align="start" spacing={1}>
@@ -2072,7 +1950,7 @@ export default function CleanedBilling() {
                         bg="#10B981"
                         _hover={{ bg: "#059669" }}
                         color="white"
-                        onClick={handleUpdateStatusAndDate}
+                        onClick={() => handleUpdateStatusAndDate()}
                         isLoading={isLoading}
                         w="100%"
                       >
@@ -2091,11 +1969,7 @@ export default function CleanedBilling() {
                       leftIcon={<FiTruck />}
                       variant="primary"
                       flex={{ base: "1", sm: "none" }}
-                      onClick={() => {
-                        setOrderStatus("delivered");
-                        setShipmentStatusState("delivered");
-                        setTimeout(() => handleUpdateStatusAndDate(), 0);
-                      }}
+                      onClick={() => handleUpdateStatusAndDate({ status: "delivered", shipmentStatus: "delivered" })}
                       isLoading={isLoading}
                     >
                       Mark Delivered

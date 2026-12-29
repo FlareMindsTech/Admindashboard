@@ -459,7 +459,6 @@ export default function AdminProfile() {
   const [loading, setLoading] = useState(false);
   const [dataLoading, setDataLoading] = useState(false);
   const [currentView, setCurrentView] = useState("users");
-  const [isEditingProfile, setIsEditingProfile] = useState(false);
 
 
 
@@ -527,7 +526,6 @@ export default function AdminProfile() {
     setDataLoading(true);
     try {
       const response = await getAllProducts();
-      console.log("🔄 Fetching products... Raw response:", response);
 
       let products = [];
       if (Array.isArray(response)) {
@@ -543,11 +541,11 @@ export default function AdminProfile() {
         }
       }
 
-      console.log("📊 Processed products count:", products.length);
 
       const processedProducts = products.map(product => {
-        const stock = product.variants?.[0]?.stock || product.stock || product.quantity || 0;
-        console.log(`Product: ${product.name}, Stock: ${stock}`);
+        const stock = product.variants?.length
+          ? product.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0)
+          : product.stock || product.quantity || 0;
 
         return {
           id: product._id || product.id,
@@ -562,7 +560,6 @@ export default function AdminProfile() {
         };
       });
 
-      console.log("✅ Final processed products:", processedProducts);
 
       setAdminData(prev => ({ ...prev, adminProducts: processedProducts }));
 
@@ -586,7 +583,6 @@ export default function AdminProfile() {
 
   // Enhanced useEffect to handle product updates
   useEffect(() => {
-    console.log(`🔄 Current view changed to: ${currentView}`);
     if (currentView === "users") {
       if (isSuperAdmin) {
         fetchAllAdmins();
@@ -604,7 +600,6 @@ export default function AdminProfile() {
   };
 
   const handleActionClick = async (action) => {
-    console.log(`🖱️ Action clicked: ${action.label}`);
     if (action.label === "Manage Products") {
       setCurrentView("products");
       await fetchAdminProducts();
@@ -629,37 +624,6 @@ export default function AdminProfile() {
     removeAuthStorage();
     toast({ title: "Logged Out", status: "info", duration: 2000 });
     navigate("/auth/signin");
-  };
-
-  const handleSaveProfile = (updatedData) => {
-    setAdminData(updatedData);
-    setIsEditingProfile(false);
-    toast({ title: "Profile updated", status: "success", duration: 2000 });
-  };
-
-  const handleCancelEdit = () => {
-    setIsEditingProfile(false);
-  };
-
-  // Edit Admin functions
-  const handleEditAdmin = (admin) => {
-    setSelectedAdmin(admin);
-    onEditAdminOpen();
-  };
-
-  const handleSaveAdmin = (updatedAdmin) => {
-    const updatedAdmins = adminData.createdAdmins.map(admin =>
-      admin._id === updatedAdmin._id ? { ...admin, ...updatedAdmin } : admin
-    );
-
-    setAdminData(prev => ({ ...prev, createdAdmins: updatedAdmins }));
-
-    toast({
-      title: "Admin Updated",
-      description: `${updatedAdmin.name} has been updated successfully`,
-      status: "success",
-      duration: 3000
-    });
   };
 
   // Pagination calculations
@@ -737,16 +701,7 @@ export default function AdminProfile() {
 
       {/* Right Panel */}
       <Grid templateColumns="1fr" gap={4} flex="1" minW={0}>
-        {isEditingProfile && (
-          <ProfileEditComponent
-            adminData={adminData}
-            onSave={handleSaveProfile}
-            onCancel={handleCancelEdit}
-          />
-        )}
-
-        {!isEditingProfile && (
-          <>
+        <>
             {currentView === "dashboard" && (
               <Card p={6}>
                 <Text fontSize="lg" fontWeight="bold" color="#1e1b3a">Welcome, {adminData.name}!</Text>

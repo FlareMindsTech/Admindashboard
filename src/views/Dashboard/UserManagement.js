@@ -62,8 +62,32 @@ import {
   createUser,
   deleteUser,
 } from "views/utils/axiosInstance";
+import { fetchAllPages, isSale, netAmount } from "../utils/orderHelpers";
 
 // Main User Management Component
+const fullName = (user) => `${user.firstName || ""} ${user.lastName || ""}`.toLowerCase().trim();
+
+// Every customer with their order count and spend, sorted by name
+const loadUsers = async () => {
+  const users = await fetchAllPages(getAllUsers, "users", { includeStats: true });
+  // Older servers do not send the order figures, so work them out here
+  const orders =
+    users.length > 0 && users[0].totalOrders === undefined ? await fetchAllPages(getAllOrders, "orders") : null;
+
+  return users
+    .map((user) => {
+      const own = orders?.filter((o) => o.user && (o.user._id === user._id || o.user.email === user.email));
+      const paid = own?.filter(isSale);
+      return {
+        ...user,
+        orderCount: own ? own.length : user.totalOrders ?? 0,
+        successOrderCount: paid ? paid.length : user.totalOrders ?? 0,
+        totalPaid: paid ? paid.reduce((sum, o) => sum + netAmount(o), 0) : user.totalSpent ?? 0,
+      };
+    })
+    .sort((a, b) => fullName(a).localeCompare(fullName(b)) || (a.email || "").localeCompare(b.email || ""));
+};
+
 function UserManagement() {
   // Chakra color mode
   const textColor = "#1e1b3a";
@@ -178,77 +202,9 @@ function UserManagement() {
       setTableLoading(true);
       setDataLoaded(false);
       try {
-        const usersResponse = await getAllUsers({ includeStats: true, limit: 200 });
-
-        // Handle different response formats
-        const users =
-          usersResponse.data?.users ||
-          usersResponse.data ||
-          usersResponse?.users ||
-          usersResponse ||
-          [];
-
-        // Sort users in alphabetical order by first name, then last name
-        const sortedUsers = [...users].sort((a, b) => {
-          const nameA = `${a.firstName || ''} ${a.lastName || ''}`.toLowerCase().trim();
-          const nameB = `${b.firstName || ''} ${b.lastName || ''}`.toLowerCase().trim();
-
-          if (nameA === nameB) {
-            return (a.email || '').toLowerCase().localeCompare((b.email || '').toLowerCase());
-          }
-
-          return nameA.localeCompare(nameB);
-        });
-
-        // Map backend-aggregated order statistics (with fallback if older backend lacks includeStats)
-        let usersWithOrders;
-        if (sortedUsers.length > 0 && sortedUsers[0].totalOrders === undefined) {
-          const ordersResponse = await getAllOrders({ limit: 500 });
-          const allOrders =
-            ordersResponse.data?.orders ||
-            ordersResponse.data ||
-            ordersResponse?.orders ||
-            ordersResponse ||
-            [];
-
-          usersWithOrders = sortedUsers.map((user) => {
-            const userOrders = allOrders.filter(
-              (order) =>
-                order.user &&
-                (order.user._id === user._id || order.user.email === user.email)
-            );
-            const successfulOrders = userOrders.filter((order) => {
-              const payment =
-                order.payment || order.payment_response || order.paymentResponse;
-              return (
-                payment?.status === "paid" ||
-                payment?.status === "success" ||
-                order.status === "confirmed" ||
-                order.status === "delivered"
-              );
-            });
-            const totalPaid = successfulOrders.reduce(
-              (sum, order) => sum + (order.total_amount || 0),
-              0
-            );
-            return {
-              ...user,
-              orderCount: userOrders.length,
-              successOrderCount: successfulOrders.length,
-              totalPaid,
-            };
-          });
-        } else {
-          usersWithOrders = sortedUsers.map((user) => ({
-            ...user,
-            orderCount: user.totalOrders ?? user.orderCount ?? 0,
-            successOrderCount: user.totalOrders ?? user.successOrderCount ?? 0,
-            totalPaid: user.totalSpent ?? user.totalPaid ?? 0,
-          }));
-        }
-
-        setUserData(usersWithOrders);
-        setFilteredData(usersWithOrders);
+        const users = await loadUsers();
+        setUserData(users);
+        setFilteredData(users);
         setDataLoaded(true);
       } catch (err) {
         console.error("Error fetching users:", err);
@@ -395,58 +351,14 @@ function UserManagement() {
         isClosable: true,
       });
 
-      // Refresh user list with alphabetical sorting
-      const fetchUsers = async () => {
-        try {
-          const [usersResponse, ordersResponse] = await Promise.all([
-            getAllUsers(),
-            getAllOrders()
-          ]);
-
-          const users = usersResponse.data?.users || usersResponse.data || usersResponse?.users || usersResponse || [];
-          const allOrders = ordersResponse.data?.orders || ordersResponse.data || ordersResponse?.orders || ordersResponse || [];
-
-          // Sort users in alphabetical order
-          const sortedUsers = users.sort((a, b) => {
-            const nameA = `${a.firstName || ''} ${a.lastName || ''}`.toLowerCase().trim();
-            const nameB = `${b.firstName || ''} ${b.lastName || ''}`.toLowerCase().trim();
-
-            if (nameA === nameB) {
-              return (a.email || '').toLowerCase().localeCompare((b.email || '').toLowerCase());
-            }
-
-            return nameA.localeCompare(nameB);
-          });
-
-          // Enrich users with order data
-          const usersWithOrders = sortedUsers.map(user => {
-            const userOrders = allOrders.filter(order =>
-              (order.user && (order.user._id === user._id || order.user.email === user.email))
-            );
-
-            const successfulOrders = userOrders.filter(order => {
-              const payment = order.payment || order.payment_response || order.paymentResponse;
-              return payment?.status === 'paid' || payment?.status === 'success' || order.status === 'confirmed' || order.status === 'delivered';
-            });
-
-            const totalPaid = successfulOrders.reduce((sum, order) => sum + (order.total_amount || 0), 0);
-
-            return {
-              ...user,
-              orderCount: userOrders.length,
-              successOrderCount: successfulOrders.length,
-              totalPaid: totalPaid
-            };
-          });
-
-          setUserData(usersWithOrders);
-          setFilteredData(usersWithOrders);
-        } catch (err) {
-          console.error("Error refreshing users:", err);
-        }
-      };
-
-      await fetchUsers();
+      // Refresh the list
+      try {
+        const users = await loadUsers();
+        setUserData(users);
+        setFilteredData(users);
+      } catch (err) {
+        console.error("Error refreshing users:", err);
+      }
 
     } catch (err) {
       console.error("Error deleting user:", err);
@@ -574,58 +486,14 @@ function UserManagement() {
         isClosable: true,
       });
 
-      // Refresh user list with alphabetical sorting
-      const fetchUsers = async () => {
-        try {
-          const [usersResponse, ordersResponse] = await Promise.all([
-            getAllUsers(),
-            getAllOrders()
-          ]);
-
-          const users = usersResponse.data?.users || usersResponse.data || usersResponse?.users || usersResponse || [];
-          const allOrders = ordersResponse.data?.orders || ordersResponse.data || ordersResponse?.orders || ordersResponse || [];
-
-          // Sort users in alphabetical order
-          const sortedUsers = users.sort((a, b) => {
-            const nameA = `${a.firstName || ''} ${a.lastName || ''}`.toLowerCase().trim();
-            const nameB = `${b.firstName || ''} ${b.lastName || ''}`.toLowerCase().trim();
-
-            if (nameA === nameB) {
-              return (a.email || '').toLowerCase().localeCompare((b.email || '').toLowerCase());
-            }
-
-            return nameA.localeCompare(nameB);
-          });
-
-          // Enrich users with order data
-          const usersWithOrders = sortedUsers.map(user => {
-            const userOrders = allOrders.filter(order =>
-              (order.user && (order.user._id === user._id || order.user.email === user.email))
-            );
-
-            const successfulOrders = userOrders.filter(order => {
-              const payment = order.payment || order.payment_response || order.paymentResponse;
-              return payment?.status === 'paid' || payment?.status === 'success' || order.status === 'confirmed' || order.status === 'delivered';
-            });
-
-            const totalPaid = successfulOrders.reduce((sum, order) => sum + (order.total_amount || 0), 0);
-
-            return {
-              ...user,
-              orderCount: userOrders.length,
-              successOrderCount: successfulOrders.length,
-              totalPaid: totalPaid
-            };
-          });
-
-          setUserData(usersWithOrders);
-          setFilteredData(usersWithOrders);
-        } catch (err) {
-          console.error("Error refreshing users:", err);
-        }
-      };
-
-      await fetchUsers();
+      // Refresh the list
+      try {
+        const users = await loadUsers();
+        setUserData(users);
+        setFilteredData(users);
+      } catch (err) {
+        console.error("Error refreshing users:", err);
+      }
 
       setSuccess(successMessage);
 
