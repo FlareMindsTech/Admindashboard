@@ -6,7 +6,7 @@ import {
 } from "@chakra-ui/react";
 import React from "react";
 import { NavLink } from "react-router-dom";
-import { FiBell } from "react-icons/fi";
+import NotificationBell from "components/Notifications/NotificationBell";
 
 const readStoredUser = () => {
   try {
@@ -32,30 +32,7 @@ export default function HeaderLinks() {
 
   return (
     <Flex align="center" gap="12px" flexShrink={0}>
-      {/* Visual-only Notification Bell */}
-      <Flex
-        w="40px"
-        h="40px"
-        borderRadius="12px"
-        align="center"
-        justify="center"
-        bg="#f5f0ff"
-        color="#7c3aed"
-        position="relative"
-        aria-label="Notifications"
-      >
-        <FiBell size={18} />
-        <Box
-          position="absolute"
-          top="9px"
-          right="10px"
-          w="8px"
-          h="8px"
-          borderRadius="full"
-          bg="#f43f5e"
-          border="2px solid #ffffff"
-        />
-      </Flex>
+      <NotificationBell />
 
       {/* User Avatar + Name + Role (links to Profile) */}
       <Flex

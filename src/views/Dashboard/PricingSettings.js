@@ -46,6 +46,8 @@ import CardHeader from "components/Card/CardHeader.js";
 import IconBox from "components/Icons/IconBox.js";
 import useAppToast from "components/Toast/AppToast";
 import TaxRulesManagement from "views/Dashboard/TaxRulesManagement";
+import ShippingRuleCards from "views/Dashboard/ShippingRuleCards";
+import { isDynamicOn, shippingRulesProblem, toFreeShippingForm } from "views/utils/shippingRules";
 import {
   getStoredAdminUser,
   hasAdminModulePermission,
@@ -112,6 +114,7 @@ export default function PricingSettings({ initialTab = "settings" } = {}) {
     shippingMarkupType: "flat",
     shippingMarkupValue: "0",
     freeShippingEnabled: false,
+    ...toFreeShippingForm(),
     fallbackShippingEnabled: false,
     fallbackShippingFee: "0",
     defaultPackageWeightKg: "0.5",
@@ -162,6 +165,7 @@ export default function PricingSettings({ initialTab = "settings" } = {}) {
         shippingMarkupType: data.shippingMarkupType || "flat",
         shippingMarkupValue: String(data.shippingMarkupValue ?? 0),
         freeShippingEnabled: Boolean(data.freeShippingEnabled),
+        ...toFreeShippingForm(data),
         fallbackShippingEnabled: Boolean(data.fallbackShippingEnabled),
         fallbackShippingFee: String(data.fallbackShippingFee ?? 0),
         defaultPackageWeightKg: String(data.defaultPackageWeightKg ?? 0.5),
@@ -285,6 +289,11 @@ export default function PricingSettings({ initialTab = "settings" } = {}) {
       });
       return;
     }
+    const rulesProblem = shippingRulesProblem(formState);
+    if (rulesProblem) {
+      toast({ title: "Check Shipping Rules", description: rulesProblem, status: "warning" });
+      return;
+    }
     if (!/^[1-9][0-9]{5}$/.test(String(formState.pickupPincode || "").trim())) {
       toast({
         title: "Invalid Pickup Pincode",
@@ -325,6 +334,9 @@ export default function PricingSettings({ initialTab = "settings" } = {}) {
         shippingMarkupType: formState.shippingMarkupType || "flat",
         shippingMarkupValue: Number(Math.max(0, markupNum).toFixed(2)),
         freeShippingEnabled: Boolean(formState.freeShippingEnabled),
+        freeShippingCalculationBasis: formState.freeShippingCalculationBasis,
+        freeShippingProgressMessage: formState.freeShippingProgressMessage.trim(),
+        freeShippingSuccessMessage: formState.freeShippingSuccessMessage.trim(),
         fallbackShippingEnabled: Boolean(formState.fallbackShippingEnabled),
         fallbackShippingFee: Number(Math.max(0, fallbackFeeNum).toFixed(2)),
         defaultPackageWeightKg: Number(defWeightNum.toFixed(3)),
@@ -353,6 +365,7 @@ export default function PricingSettings({ initialTab = "settings" } = {}) {
         shippingMarkupType: saved.shippingMarkupType || "flat",
         shippingMarkupValue: String(saved.shippingMarkupValue ?? 0),
         freeShippingEnabled: Boolean(saved.freeShippingEnabled),
+        ...toFreeShippingForm(saved),
         fallbackShippingEnabled: Boolean(saved.fallbackShippingEnabled),
         fallbackShippingFee: String(saved.fallbackShippingFee ?? 0),
         defaultPackageWeightKg: String(saved.defaultPackageWeightKg ?? 0.5),
@@ -381,7 +394,10 @@ export default function PricingSettings({ initialTab = "settings" } = {}) {
   };
 
   const numericShipping = Math.max(0, Number(formState.shippingFee) || 0);
-  const numericThreshold = Math.max(0, Number(formState.freeShippingThreshold) || 0);
+  const dynamicOn = isDynamicOn(formState);
+  const freeAbove = formState.freeShippingEnabled
+    ? Math.max(0, Number(formState.freeShippingThreshold) || 0)
+    : 0;
   const defaultRuleSummaryLabel = selectedDefaultRule
     ? `${selectedDefaultRule.name} — ${Number(selectedDefaultRule.rate || 0)}%`
     : formState.legacyTaxRate > 0
@@ -501,7 +517,7 @@ export default function PricingSettings({ initialTab = "settings" } = {}) {
                 <StatNumber fontSize="16px" fontWeight="700" color={textColor}>
                   {loading ? (
                     <Spinner size="xs" color={customColor} />
-                  ) : formState.shippingEnabled && formState.shippingProvider === "shiprocket" ? (
+                  ) : dynamicOn ? (
                     `Shiprocket (${formState.pickupPincode || "641664"})`
                   ) : numericShipping === 0 ? (
                     "Fixed: FREE (₹0)"
@@ -532,12 +548,10 @@ export default function PricingSettings({ initialTab = "settings" } = {}) {
                 <StatNumber fontSize="18px" fontWeight="700" color={textColor}>
                   {loading ? (
                     <Spinner size="xs" color={customColor} />
-                  ) : numericThreshold > 0 ? (
-                    `₹${numericThreshold.toLocaleString("en-IN")}`
-                  ) : numericShipping === 0 ? (
-                    "Always Free"
+                  ) : freeAbove > 0 ? (
+                    `₹${freeAbove.toLocaleString("en-IN")}`
                   ) : (
-                    "No Threshold"
+                    "Off"
                   )}
                 </StatNumber>
               </Stat>
@@ -695,46 +709,9 @@ export default function PricingSettings({ initialTab = "settings" } = {}) {
                     </FormHelperText>
                   </FormControl>
 
-                  <FormControl>
-                    <FormLabel fontSize="sm" fontWeight="600" color={textColor}>
-                      Fixed Shipping Fee (₹)
-                    </FormLabel>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      min={0}
-                      size="sm"
-                      placeholder="e.g., 50"
-                      value={formState.shippingFee}
-                      onChange={(e) =>
-                        setFormState((p) => ({ ...p, shippingFee: e.target.value }))
-                      }
-                    />
-                    <FormHelperText fontSize="xs" color="#6b6890">
-                      Used when Dynamic Shipping is switched off.
-                    </FormHelperText>
-                  </FormControl>
-
-                  <FormControl>
-                    <FormLabel fontSize="sm" fontWeight="600" color={textColor}>
-                      Free Shipping Above (₹)
-                    </FormLabel>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      min={0}
-                      size="sm"
-                      placeholder="e.g., 1000"
-                      value={formState.freeShippingThreshold}
-                      onChange={(e) =>
-                        setFormState((p) => ({ ...p, freeShippingThreshold: e.target.value }))
-                      }
-                    />
-                    <FormHelperText fontSize="xs" color="#6b6890">
-                      Orders at or above this discounted subtotal ship FREE when Free Shipping is enabled.
-                    </FormHelperText>
-                  </FormControl>
                 </SimpleGrid>
+
+                <ShippingRuleCards form={formState} setForm={setFormState} />
 
                 {/* Dynamic Shipping (Shiprocket) Section */}
                 <Box
@@ -746,7 +723,7 @@ export default function PricingSettings({ initialTab = "settings" } = {}) {
                   <Flex justify="space-between" align="center" flexWrap="wrap" gap={2} mb={4}>
                     <Box>
                       <Heading size="xs" fontWeight="700" color={textColor}>
-                        Dynamic Shipping (Shiprocket API)
+                        Dynamic Shipping Setup (Shiprocket API)
                       </Heading>
                       <Text fontSize="xs" color="#6b6890" mt={0.5}>
                         Live courier serviceability &amp; rate calculation from backend credentials only.
@@ -822,80 +799,6 @@ export default function PricingSettings({ initialTab = "settings" } = {}) {
                     </FormControl>
                   </SimpleGrid>
 
-                  <SimpleGrid columns={{ base: 1, md: 3 }} spacing={4} mb={4}>
-                    <Flex
-                      p={3}
-                      borderRadius="10px"
-                      bg="#f8f5ff"
-                      justify="space-between"
-                      align="center"
-                    >
-                      <Box>
-                        <Text fontSize="xs" fontWeight="700" color={textColor}>
-                          Dynamic Shipping
-                        </Text>
-                        <Text fontSize="11px" color="#6b6890">
-                          {formState.shippingEnabled ? "Enabled" : "Disabled"}
-                        </Text>
-                      </Box>
-                      <Switch
-                        colorScheme="purple"
-                        isChecked={formState.shippingEnabled}
-                        onChange={(e) =>
-                          setFormState((p) => ({ ...p, shippingEnabled: e.target.checked }))
-                        }
-                      />
-                    </Flex>
-
-                    <Flex
-                      p={3}
-                      borderRadius="10px"
-                      bg="#f8f5ff"
-                      justify="space-between"
-                      align="center"
-                    >
-                      <Box>
-                        <Text fontSize="xs" fontWeight="700" color={textColor}>
-                          Free Shipping Threshold
-                        </Text>
-                        <Text fontSize="11px" color="#6b6890">
-                          {formState.freeShippingEnabled ? "Enabled" : "Disabled"}
-                        </Text>
-                      </Box>
-                      <Switch
-                        colorScheme="purple"
-                        isChecked={formState.freeShippingEnabled}
-                        onChange={(e) =>
-                          setFormState((p) => ({ ...p, freeShippingEnabled: e.target.checked }))
-                        }
-                      />
-                    </Flex>
-
-                    <Flex
-                      p={3}
-                      borderRadius="10px"
-                      bg="#f8f5ff"
-                      justify="space-between"
-                      align="center"
-                    >
-                      <Box>
-                        <Text fontSize="xs" fontWeight="700" color={textColor}>
-                          Fallback Shipping
-                        </Text>
-                        <Text fontSize="11px" color="#6b6890">
-                          {formState.fallbackShippingEnabled ? "Enabled on outage" : "Blocked on outage"}
-                        </Text>
-                      </Box>
-                      <Switch
-                        colorScheme="purple"
-                        isChecked={formState.fallbackShippingEnabled}
-                        onChange={(e) =>
-                          setFormState((p) => ({ ...p, fallbackShippingEnabled: e.target.checked }))
-                        }
-                      />
-                    </Flex>
-                  </SimpleGrid>
-
                   <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4} mb={4}>
                     <FormControl>
                       <FormLabel fontSize="xs" fontWeight="600" color={textColor}>
@@ -964,7 +867,7 @@ export default function PricingSettings({ initialTab = "settings" } = {}) {
                     </FormControl>
                   </SimpleGrid>
 
-                  <SimpleGrid columns={{ base: 1, md: 4 }} spacing={4} mb={4}>
+                  <SimpleGrid columns={{ base: 1, md: 3 }} spacing={4} mb={4}>
                     <FormControl>
                       <FormLabel fontSize="xs" fontWeight="600" color={textColor}>
                         Markup Type
@@ -995,24 +898,6 @@ export default function PricingSettings({ initialTab = "settings" } = {}) {
                         value={formState.shippingMarkupValue}
                         onChange={(e) =>
                           setFormState((p) => ({ ...p, shippingMarkupValue: e.target.value }))
-                        }
-                      />
-                    </FormControl>
-
-                    <FormControl>
-                      <FormLabel fontSize="xs" fontWeight="600" color={textColor}>
-                        Fallback Fee (₹)
-                      </FormLabel>
-                      <Input
-                        type="number"
-                        step="0.01"
-                        min={0}
-                        size="sm"
-                        bg="white"
-                        isDisabled={!formState.fallbackShippingEnabled}
-                        value={formState.fallbackShippingFee}
-                        onChange={(e) =>
-                          setFormState((p) => ({ ...p, fallbackShippingFee: e.target.value }))
                         }
                       />
                     </FormControl>
@@ -1124,7 +1009,7 @@ export default function PricingSettings({ initialTab = "settings" } = {}) {
                       </Text>
                       <Text>
                         • Shipping:{" "}
-                        {formState.shippingEnabled && formState.shippingProvider === "shiprocket"
+                        {dynamicOn
                           ? `Dynamic Shiprocket rate from ${formState.pickupLocation || "Palladam"} (${
                               formState.pickupPincode || "641664"
                             })${
@@ -1136,16 +1021,22 @@ export default function PricingSettings({ initialTab = "settings" } = {}) {
                                   } markup`
                                 : ""
                             }${
-                              formState.freeShippingEnabled && numericThreshold > 0
-                                ? ` (FREE at ₹${numericThreshold}+)`
-                                : ""
+                              freeAbove > 0 ? ` (FREE at ₹${freeAbove}+)` : ""
                             }`
                           : numericShipping === 0
                             ? "FREE (₹0.00 on all orders)"
-                            : numericThreshold > 0
-                              ? `₹${numericShipping} when discounted subtotal is below ₹${numericThreshold}, FREE at ₹${numericThreshold}+`
+                            : freeAbove > 0
+                              ? `₹${numericShipping} below ₹${freeAbove}, FREE at ₹${freeAbove}+`
                               : `₹${numericShipping} flat shipping fee (no free threshold)`}
                       </Text>
+                      {dynamicOn && (
+                        <Text>
+                          • If the courier service fails:{" "}
+                          {formState.fallbackShippingEnabled
+                            ? `charge ₹${Number(formState.fallbackShippingFee) || 0}`
+                            : "block checkout"}
+                        </Text>
+                      )}
                     </Box>
                   </HStack>
                 </Box>

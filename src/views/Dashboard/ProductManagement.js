@@ -1,6 +1,6 @@
 // Chakra imports
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   getAllCategories,
   createCategories,
@@ -22,6 +22,8 @@ import {
   SYSTEM_MAIN_COLORS,
 } from "../utils/axiosInstance";
 import { compressImageForUpload } from "../utils/imageCompression";
+import { dispatchError, EMPTY_DISPATCH, toDispatchForm, toDispatchPayload } from "../utils/dispatch";
+import { DispatchFields } from "./DispatchFields";
 import {
   getStoredAdminUser,
   hasAdminModulePermission,
@@ -320,6 +322,7 @@ export default function ProductManagement({ initialView = "categories" }) {
   const modalSubCardBg = "#f8f5ff";
   const toast = useAppToast();
   const navigate = useNavigate();
+  const location = useLocation();
 
   // Custom color theme
   const customColor = "#7c3aed";
@@ -415,6 +418,7 @@ export default function ProductManagement({ initialView = "categories" }) {
   shippingLengthCm: "",
   shippingBreadthCm: "",
   shippingHeightCm: "",
+  dispatch: EMPTY_DISPATCH,
   images: [],
 };
 
@@ -1073,6 +1077,28 @@ export default function ProductManagement({ initialView = "categories" }) {
     setSelectedProduct(null);
     setViewModalType("");
   };
+
+  // Deep-link support from Notification Center (?view=products&productId=...)
+  const lastHandledProductQueryRef = useRef("");
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const reqView = params.get("view");
+    const targetProductId = params.get("productId");
+    if (reqView === "products" && canAccessProducts) {
+      setCurrentView("products");
+    }
+    if (!targetProductId || !Array.isArray(products) || products.length === 0) return;
+    const signature = `${location.search}:${products.length}`;
+    if (lastHandledProductQueryRef.current === signature) return;
+    const found = products.find((p) => String(p._id) === String(targetProductId));
+    if (found) {
+      lastHandledProductQueryRef.current = signature;
+      if (canAccessProducts) setCurrentView("products");
+      setSelectedProduct(found);
+      setViewModalType("product");
+      setIsViewModalOpen(true);
+    }
+  }, [location.search, products, canAccessProducts]);
 
   // Fetch current user
   useEffect(() => {
@@ -1839,6 +1865,17 @@ export default function ProductManagement({ initialView = "categories" }) {
       }
     }
 
+    const dispatchProblem = dispatchError(newProduct.dispatch);
+    if (dispatchProblem) {
+      return toast({
+        title: "Dispatch Information",
+        description: dispatchProblem,
+        status: "error",
+        duration: 3000,
+        isClosable: true,
+      });
+    }
+
     try {
       setIsSubmitting(true);
 
@@ -1850,6 +1887,7 @@ export default function ProductManagement({ initialView = "categories" }) {
         category: selectedCategory._id,
         taxRuleId: newProduct.taxRuleId ? newProduct.taxRuleId : null,
         shipping: shippingPayload,
+        dispatch: toDispatchPayload(newProduct.dispatch),
         status: newProduct.status || "Available", // Product status validation
         images: newProduct.images?.filter(img => img.url && !String(img.url).startsWith('blob:')).map(img => img.url) || [],
         variants: variants.map(variant => {
@@ -2034,6 +2072,7 @@ export default function ProductManagement({ initialView = "categories" }) {
       shippingLengthCm: product.shipping?.lengthCm ?? '',
       shippingBreadthCm: product.shipping?.breadthCm ?? '',
       shippingHeightCm: product.shipping?.heightCm ?? '',
+      dispatch: toDispatchForm(product.dispatch),
       status: product.status || "Available", // Product status
     });
     setActiveVariantIndex(0);
@@ -2535,6 +2574,12 @@ export default function ProductManagement({ initialView = "categories" }) {
                         </FormControl>
                       </SimpleGrid>
                     </Box>
+
+                    <DispatchFields
+                      value={newProduct.dispatch}
+                      onChange={(dispatch) => setNewProduct((prev) => ({ ...prev, dispatch }))}
+                      accent={customColor}
+                    />
 
                     {/* Variants Section */}
                     <Box mb="20px">

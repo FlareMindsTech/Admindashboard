@@ -20,6 +20,8 @@ import CarouselManagement from "views/Dashboard/CarouselManagement";
 import AboutManagement from "views/Dashboard/AboutManagement";
 import EnquiryFaqManagement from "views/Dashboard/EnquiryFaqManagement";
 import PricingSettings from "views/Dashboard/PricingSettings";
+import Notifications from "views/Dashboard/Notifications";
+import { FiBell } from "react-icons/fi";
 import { removeAuthStorage } from "views/utils/axiosInstance";
 
 const ICON_COLOR = "#7c3aed";
@@ -156,6 +158,20 @@ var dashRoutes = [
     element: <Billing />,
     layout: "/admin",
     permissionKey: "billing",
+  },
+  {
+    path: "/notifications",
+    name: "Notifications",
+    rtlName: "الإشعارات",
+    icon: <FiBell color={ICON_COLOR} />,
+    element: <Notifications />,
+    layout: "/admin",
+  },
+  {
+    path: "/notification-settings",
+    name: "Notification Settings",
+    element: <Notifications initialTab="settings" />,
+    layout: "/admin",
   },
   { 
     path: "/profile", 

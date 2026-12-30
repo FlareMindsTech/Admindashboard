@@ -24,6 +24,7 @@ import PanelContent from "components/Layout/PanelContent";
 import GlassBackdrop from "components/Layout/GlassBackdrop";
 import Footer from "components/Footer/Footer";
 import { getAdminMe, getAdminById, removeAuthStorage } from "views/utils/axiosInstance";
+import { NotificationProvider } from "views/utils/NotificationContext";
 import { isRouteAllowedForUser, getFirstAllowedAdminPath } from "views/utils/adminPermissions";
 
 export default function Dashboard(props) {
@@ -234,7 +235,8 @@ export default function Dashboard(props) {
     : "/admin/dashboard";
 
   return (
-    <Box bg="#ffffff" minH="100vh" position="relative" overflowX="hidden">
+    <NotificationProvider>
+      <Box bg="#ffffff" minH="100vh" position="relative" overflowX="hidden">
       <GlassBackdrop />
 
       {/* Mobile Sidebar - Show on smaller screens (<1024px) */}
@@ -320,5 +322,6 @@ export default function Dashboard(props) {
         </Portal>
       </MainPanel>
     </Box>
+    </NotificationProvider>
   );
 }

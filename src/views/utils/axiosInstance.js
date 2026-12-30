@@ -1489,3 +1489,81 @@ export const assignOrderCourier = async (orderId, courierId) => {
     );
   }
 };
+
+// ----- Admin Notification Center APIs -----
+export const getAdminNotifications = async (params = {}) => {
+  try {
+    const response = await adminAxiosInstance.get("/admin/notifications", { params });
+    return response.data;
+  } catch (error) {
+    throw new Error(
+      error?.response?.data?.message || error.message || "Failed to fetch notifications"
+    );
+  }
+};
+
+export const getAdminUnreadNotificationCount = async () => {
+  try {
+    const response = await adminAxiosInstance.get("/admin/notifications/unread-count");
+    return response.data;
+  } catch (error) {
+    throw new Error(
+      error?.response?.data?.message || error.message || "Failed to fetch unread count"
+    );
+  }
+};
+
+export const markAdminNotificationAsRead = async (id) => {
+  try {
+    const response = await adminAxiosInstance.patch(`/admin/notifications/${id}/read`);
+    return response.data;
+  } catch (error) {
+    throw new Error(
+      error?.response?.data?.message || error.message || "Failed to mark notification as read"
+    );
+  }
+};
+
+export const markAllAdminNotificationsAsRead = async (filter = "all") => {
+  try {
+    const response = await adminAxiosInstance.patch("/admin/notifications/read-all", { filter });
+    return response.data;
+  } catch (error) {
+    throw new Error(
+      error?.response?.data?.message || error.message || "Failed to mark all notifications as read"
+    );
+  }
+};
+
+export const deleteAdminNotification = async (id) => {
+  try {
+    const response = await adminAxiosInstance.delete(`/admin/notifications/${id}`);
+    return response.data;
+  } catch (error) {
+    throw new Error(
+      error?.response?.data?.message || error.message || "Failed to delete notification"
+    );
+  }
+};
+
+export const getAdminNotificationPreferences = async () => {
+  try {
+    const response = await adminAxiosInstance.get("/admin/notifications/preferences");
+    return response.data;
+  } catch (error) {
+    throw new Error(
+      error?.response?.data?.message || error.message || "Failed to load notification settings"
+    );
+  }
+};
+
+export const updateAdminNotificationPreferences = async (payload) => {
+  try {
+    const response = await adminAxiosInstance.put("/admin/notifications/preferences", payload);
+    return response.data;
+  } catch (error) {
+    throw new Error(
+      error?.response?.data?.message || error.message || "Failed to update notification settings"
+    );
+  }
+};

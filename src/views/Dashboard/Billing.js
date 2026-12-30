@@ -1,6 +1,7 @@
 
 
 import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
+import { useLocation } from "react-router-dom";
 import useAppToast from "components/Toast/AppToast";
 import {
   Box,
@@ -64,9 +65,11 @@ import {
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import OrderActions from "./OrderActions";
+import { OrderItemDispatch } from "./DispatchFields";
 import {
   fetchAllPages, itemLabel, itemName as getItemName, itemOptions, itemQty, itemsSummary, localDay, netAmount, shipTo, totalLines,
 } from "../utils/orderHelpers";
+import { orderShippingInfo } from "../utils/shippingRules";
 import logo from "../../assets/img/Aadvi-logo.png";
 
 // Lightweight presentational Glass Card components so this file is self-contained.
@@ -276,6 +279,7 @@ export default function CleanedBilling() {
   const [itemsPerPage, setItemsPerPage] = useState(5);
 
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const shippingInfo = orderShippingInfo(selectedOrder);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [orderEligibleCouriers, setOrderEligibleCouriers] = useState([]);
   const [loadingOrderCouriers, setLoadingOrderCouriers] = useState(false);
@@ -339,6 +343,34 @@ export default function CleanedBilling() {
   useEffect(() => {
     fetchOrders();
   }, [fetchOrders]);
+
+  // Deep-link support from Notification Center (?orderId=... or ?tab=payments)
+  const location = useLocation();
+  const lastHandledOrderQueryRef = useRef("");
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const tab = params.get("tab");
+    const targetOrderId = params.get("orderId");
+    if (tab === "payments") {
+      setCurrentView("payments");
+    } else if (targetOrderId) {
+      setCurrentView("orders");
+    }
+    if (!targetOrderId || !Array.isArray(orders) || orders.length === 0) return;
+    const signature = `${location.search}:${orders.length}`;
+    if (lastHandledOrderQueryRef.current === signature) return;
+    const found = orders.find((o) => String(o._id) === String(targetOrderId));
+    if (found) {
+      lastHandledOrderQueryRef.current = signature;
+      setSelectedOrder(found);
+      setOrderStatus(safeGet(found, "status", "pending"));
+      setShipmentStatusState(safeGet(found, "shipmentStatus", "pending"));
+      setCourierName(safeGet(found, "courierName", ""));
+      setTrackingId(safeGet(found, "trackingId", ""));
+      setExpectedDelivery(localDay(safeGet(found, "expectedDelivery", "")));
+      setIsModalOpen(true);
+    }
+  }, [location.search, orders]);
 
 
 
@@ -1622,23 +1654,26 @@ export default function CleanedBilling() {
                       const itemPrice = item.price || 0;
 
                       return (
-                        <HStack key={index} justify="space-between" p={3} bg="gray.50" borderRadius="lg">
-                          <HStack spacing={3}>
-                            {itemImg ? (
-                              <Image alt={itemName} src={itemImg} boxSize="50px" objectFit="cover" borderRadius="8px" />
-                            ) : (
-                              <Box boxSize="50px" display="flex" alignItems="center" justifyContent="center" bg="gray.100" borderRadius="8px"><Text fontSize="xs">No Image</Text></Box>
-                            )}
-                            <VStack align="start" spacing={0}>
-                              <Text fontWeight="medium">{itemName}</Text>
-                              {itemOptions(item) && (
-                                <Text fontSize="sm" fontWeight="semibold" color="gray.800">{itemOptions(item)}</Text>
+                        <Box key={index} p={3} bg="gray.50" borderRadius="lg">
+                          <HStack justify="space-between">
+                            <HStack spacing={3}>
+                              {itemImg ? (
+                                <Image alt={itemName} src={itemImg} boxSize="50px" objectFit="cover" borderRadius="8px" />
+                              ) : (
+                                <Box boxSize="50px" display="flex" alignItems="center" justifyContent="center" bg="gray.100" borderRadius="8px"><Text fontSize="xs">No Image</Text></Box>
                               )}
-                              <Text fontSize="sm" color="gray.600">₹{itemPrice} × {qty}</Text>
-                            </VStack>
+                              <VStack align="start" spacing={0}>
+                                <Text fontWeight="medium">{itemName}</Text>
+                                {itemOptions(item) && (
+                                  <Text fontSize="sm" fontWeight="semibold" color="gray.800">{itemOptions(item)}</Text>
+                                )}
+                                <Text fontSize="sm" color="gray.600">₹{itemPrice} × {qty}</Text>
+                              </VStack>
+                            </HStack>
+                            <Text fontWeight="bold" fontSize="lg">{formatINR(itemPrice * qty)}</Text>
                           </HStack>
-                          <Text fontWeight="bold" fontSize="lg">{formatINR(itemPrice * qty)}</Text>
-                        </HStack>
+                          <OrderItemDispatch dispatch={item.dispatch} />
+                        </Box>
                       );
                     })}
                   </VStack>
@@ -1710,10 +1745,15 @@ export default function CleanedBilling() {
                       </Text>
                     </VStack>
                     <VStack align="start" spacing={0}>
-                      <Text fontSize="xs" color="gray.500" fontWeight="bold" textTransform="uppercase">Customer Shipping Fee</Text>
-                      <Text fontWeight="medium">
-                        {formatINR(safeGet(selectedOrder, "customerShippingFee", safeGet(selectedOrder, "shipping_amount", 0)))} ({String(safeGet(selectedOrder, "shippingProvider", "fixed")).toUpperCase()})
-                      </Text>
+                      <Text fontSize="xs" color="gray.500" fontWeight="bold" textTransform="uppercase">Shipping Amount</Text>
+                      <Text fontWeight="medium">{formatINR(shippingInfo.amount)}</Text>
+                    </VStack>
+                    <VStack align="start" spacing={0}>
+                      <Text fontSize="xs" color="gray.500" fontWeight="bold" textTransform="uppercase">Shipping Source</Text>
+                      <Text fontWeight="medium">{shippingInfo.source}</Text>
+                      {shippingInfo.threshold > 0 && (
+                        <Text fontSize="xs" color="gray.500">Free above {formatINR(shippingInfo.threshold)} when ordered</Text>
+                      )}
                     </VStack>
                     <VStack align="start" spacing={0}>
                       <Text fontSize="xs" color="gray.500" fontWeight="bold" textTransform="uppercase">Actual Courier</Text>
