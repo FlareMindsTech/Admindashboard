@@ -19,7 +19,7 @@ import {
   FaWhatsapp,
 } from "react-icons/fa";
 
-const DEFAULT_WA_BASE = "https://wa.me/918807427126";
+const DEFAULT_WA_BASE = "https://wa.me/918807827126";
 
 const isSafeHttpUrl = (value) => {
   if (!value || typeof value !== "string") return false;

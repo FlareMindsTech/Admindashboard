@@ -70,6 +70,7 @@ import {
   fetchAllPages, itemLabel, itemName as getItemName, itemOptions, itemQty, itemsSummary, localDay, netAmount, shipTo, totalLines,
 } from "../utils/orderHelpers";
 import { orderShippingInfo } from "../utils/shippingRules";
+import useLiveOrders from "../utils/useLiveOrders";
 import logo from "../../assets/img/Aadvi-logo.png";
 
 // Lightweight presentational Glass Card components so this file is self-contained.
@@ -344,6 +345,16 @@ export default function CleanedBilling() {
     fetchOrders();
   }, [fetchOrders]);
 
+  // New orders, payments, cancellations and refunds appear by themselves. The order that is open for
+  // editing is left alone, so nothing typed is lost.
+  useLiveOrders(async () => {
+    try {
+      setOrders(await fetchAllPages(getAllOrders, "orders"));
+    } catch (err) {
+      console.error("Live order refresh failed:", err);
+    }
+  });
+
   // Deep-link support from Notification Center (?orderId=... or ?tab=payments)
   const location = useLocation();
   const lastHandledOrderQueryRef = useRef("");
@@ -357,7 +368,8 @@ export default function CleanedBilling() {
       setCurrentView("orders");
     }
     if (!targetOrderId || !Array.isArray(orders) || orders.length === 0) return;
-    const signature = `${location.search}:${orders.length}`;
+    // Once per link: a new order arriving must not open this one again
+    const signature = location.search;
     if (lastHandledOrderQueryRef.current === signature) return;
     const found = orders.find((o) => String(o._id) === String(targetOrderId));
     if (found) {
@@ -831,7 +843,7 @@ export default function CleanedBilling() {
     doc.text("From:", 5, 45);
     doc.setFont("courier", "normal");
     doc.text("Label Aadvi, Palladam, TN 641664", 5, 49);
-    doc.text("Phone: +91 8807427126", 5, 53);
+    doc.text("Phone: +91 8807827126", 5, 53);
     rule(57);
 
     doc.setFont("courier", "bold");

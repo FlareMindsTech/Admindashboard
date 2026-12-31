@@ -44,6 +44,7 @@ import {
   getDashboardCategories,
 } from '../utils/axiosInstance';
 import { fetchAllPages, isSale, netAmount } from "../utils/orderHelpers";
+import useLiveOrders from "../utils/useLiveOrders";
 
 // Import your custom Card components
 import Card from "components/Card/Card.js";
@@ -1388,9 +1389,9 @@ export default function EcommerceDashboard() {
     }
   };
 
-  const fetchOrdersData = async () => {
+  const fetchOrdersData = async ({ quiet = false } = {}) => {
     try {
-      if (isMountedRef.current) setLoading(true);
+      if (isMountedRef.current && !quiet) setLoading(true);
       const categoriesData = await fetchCategoriesData();
 
       let usedLegacyFallback = false;
@@ -1503,6 +1504,7 @@ export default function EcommerceDashboard() {
     } catch (err) {
       if (!isMountedRef.current) return;
       console.error("Error fetching dashboard metrics:", err);
+      if (quiet) return; // keep showing the last good numbers
       setOrderData({
         totalOrders: 0,
         totalRevenue: 0,
@@ -1541,6 +1543,9 @@ export default function EcommerceDashboard() {
   useEffect(() => {
     fetchOrdersData();
   }, []);
+
+  // Totals follow new orders and refunds without a refresh
+  useLiveOrders(() => fetchOrdersData({ quiet: true }));
 
   const handleDistrictHover = (districtName) => {
     setHoveredDistrict(districtName);

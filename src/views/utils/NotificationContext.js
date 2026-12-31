@@ -7,7 +7,6 @@ import React, {
   useState,
 } from "react";
 import {
-  SERVER_BASE_URL,
   deleteAdminNotification,
   getAdminNotificationPreferences,
   getAdminNotifications,
@@ -16,6 +15,7 @@ import {
   markAdminNotificationAsRead,
   updateAdminNotificationPreferences,
 } from "./axiosInstance";
+import { closeLive, onLive } from "./realtime";
 
 const DEFAULT_PREFS = {
   soundEnabled: false,
@@ -156,112 +156,42 @@ export function NotificationProvider({ children }) {
     refreshPreferences();
   }, [refreshRecent, refreshPreferences]);
 
-  // Authenticated SSE real-time stream (`admin:notification`) with clean fallback polling
+  // Live notifications, with a slow poll as a fallback while the connection is down
   useEffect(() => {
-    let active = true;
-    let abortCtrl = null;
-    let reconnectTimer = null;
+    if (!getAdminAuthToken()) return undefined;
 
-    const connectStream = async () => {
-      const token = getAdminAuthToken();
-      if (!token || !active || typeof fetch !== "function") return;
+    const onNotification = ({ notification: incoming } = {}) => {
+      if (!incoming) return;
+      setNotifications((prev) => {
+        if (prev.some((n) => String(n._id) === String(incoming._id))) return prev;
+        return [incoming, ...prev].slice(0, 15);
+      });
+      setUnreadCount((c) => c + 1);
+      if (soundEnabledRef.current) playGentleChime();
+    };
 
-      abortCtrl = new AbortController();
-      try {
-        const res = await fetch(`${SERVER_BASE_URL}/api/admin/notifications/stream`, {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            token,
-          },
-          signal: abortCtrl.signal,
-        });
-
-        if (!res.ok || !res.body) {
-          throw new Error(`Stream unavailable (${res.status})`);
-        }
-
-        if (!active) return;
-        setStreamConnected(true);
-
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder("utf-8");
-        let buffer = "";
-
-        while (active) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-
-          const blocks = buffer.split("\n\n");
-          buffer = blocks.pop() || "";
-
-          for (const block of blocks) {
-            const lines = block.split("\n");
-            let eventName = "message";
-            const dataLines = [];
-            for (const line of lines) {
-              if (line.startsWith(":")) continue;
-              if (line.startsWith("event:")) {
-                eventName = line.slice(6).trim();
-              } else if (line.startsWith("data:")) {
-                dataLines.push(line.slice(5).trim());
-              }
-            }
-            if (dataLines.length === 0) continue;
-
-            try {
-              const payload = JSON.parse(dataLines.join("\n"));
-              if (eventName === "connected" && typeof payload?.unreadCount === "number") {
-                setUnreadCount(payload.unreadCount);
-              } else if (eventName === "admin:notification" && payload?.notification) {
-                const incoming = payload.notification;
-                setNotifications((prev) => {
-                  if (prev.some((n) => String(n._id) === String(incoming._id))) return prev;
-                  return [incoming, ...prev].slice(0, 15);
-                });
-                setUnreadCount((c) => c + 1);
-                if (soundEnabledRef.current) {
-                  playGentleChime();
-                }
-              } else if (eventName === "admin:notifications:sync") {
-                if (typeof payload?.unreadCount === "number") {
-                  setUnreadCount(payload.unreadCount);
-                }
-                if (payload?.action === "read" && payload?.notificationId) {
-                  setNotifications((prev) =>
-                    prev.map((n) =>
-                      String(n._id) === String(payload.notificationId)
-                        ? { ...n, isRead: true, readAt: new Date().toISOString() }
-                        : n
-                    )
-                  );
-                } else if (payload?.action === "read-all") {
-                  setNotifications((prev) =>
-                    prev.map((n) => ({ ...n, isRead: true, readAt: n.readAt || new Date().toISOString() }))
-                  );
-                } else if (payload?.action === "delete" && payload?.notificationId) {
-                  setNotifications((prev) =>
-                    prev.filter((n) => String(n._id) !== String(payload.notificationId))
-                  );
-                }
-              }
-            } catch {
-              // Ignore malformed SSE event payload
-            }
-          }
-        }
-      } catch {
-        // Fallback polling continues seamlessly
-      } finally {
-        if (active) {
-          setStreamConnected(false);
-          reconnectTimer = setTimeout(connectStream, 15000);
-        }
+    const onSync = ({ unreadCount: unread, action, notificationId } = {}) => {
+      if (typeof unread === "number") setUnreadCount(unread);
+      const isSame = (n) => String(n._id) === String(notificationId);
+      const asRead = (n) => ({ ...n, isRead: true, readAt: n.readAt || new Date().toISOString() });
+      if (action === "read" && notificationId) {
+        setNotifications((prev) => prev.map((n) => (isSame(n) ? asRead(n) : n)));
+      } else if (action === "read-all") {
+        setNotifications((prev) => prev.map(asRead));
+      } else if (action === "delete" && notificationId) {
+        setNotifications((prev) => prev.filter((n) => !isSame(n)));
       }
     };
 
-    connectStream();
+    const stops = [
+      onLive("admin:notification", onNotification),
+      onLive("admin:notifications:sync", onSync),
+      onLive("connect", () => {
+        setStreamConnected(true);
+        refreshRecent(); // anything that arrived while there was no connection
+      }),
+      onLive("disconnect", () => setStreamConnected(false)),
+    ];
 
     const pollInterval = setInterval(() => {
       if (document.visibilityState !== "hidden") {
@@ -275,9 +205,8 @@ export function NotificationProvider({ children }) {
     window.addEventListener("focus", onFocus);
 
     return () => {
-      active = false;
-      if (abortCtrl) abortCtrl.abort();
-      if (reconnectTimer) clearTimeout(reconnectTimer);
+      stops.forEach((stop) => stop());
+      closeLive();
       clearInterval(pollInterval);
       window.removeEventListener("focus", onFocus);
     };
